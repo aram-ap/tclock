@@ -1,0 +1,17 @@
+# Maintainer: Aram Aprahamian
+pkgname=tclock
+pkgver=0.1.1
+pkgrel=1
+pkgdesc="tty-clock-style terminal clock with a countdown to a target time"
+arch=('any')
+url="https://github.com/aram-ap/tclock"
+license=('MIT')
+depends=('python')
+source=("$pkgname-$pkgver.tar.gz::$url/archive/refs/tags/v$pkgver.tar.gz")
+sha256sums=('5d8765d234d29c19413dcc3747ddd792bc3a3c43cc02ddb2b678edf927433124')
+
+package() {
+  cd "$pkgname-$pkgver"
+  make DESTDIR="$pkgdir" PREFIX=/usr install
+  install -Dm644 LICENSE "$pkgdir/usr/share/licenses/$pkgname/LICENSE"
+}

@@ -22,22 +22,48 @@ it a second set of digits counts down to a time you choose.
 
 ## Install
 
-Released under the MIT license (see `LICENSE`).
-
 Requires Python 3 (standard library only, uses `curses`) and a terminal with
 Unicode block characters. 256 colors are recommended.
 
+### Homebrew (macOS, Linux)
+
 ```sh
-git clone <repo-url> tclock && cd tclock
-make install                    # installs to ~/.local
+brew install aram-ap/tclock/tclock
+```
+
+### Arch Linux / CachyOS (AUR)
+
+```sh
+paru -S tclock        # or: yay -S tclock
+```
+
+Or build it by hand from the [`PKGBUILD`](packaging/arch/PKGBUILD):
+
+```sh
+cd packaging/arch && makepkg -si
+```
+
+### Ubuntu / Debian
+
+Download the `.deb` from the [latest release](https://github.com/aram-ap/tclock/releases/latest):
+
+```sh
+sudo apt install ./tclock_*_all.deb
+```
+
+To build it yourself: `make deb` (needs `dpkg-deb`), then install `dist/tclock_*_all.deb`.
+
+### From source
+
+```sh
+git clone https://github.com/aram-ap/tclock.git && cd tclock
+make install                          # installs to ~/.local
 sudo make install PREFIX=/usr/local   # or system-wide
 ```
 
-This installs the `tclock` script to `$PREFIX/bin` and the man page to
+This installs the script to `$PREFIX/bin` and the man page to
 `$PREFIX/share/man/man1`. Make sure `$PREFIX/bin` is on your `PATH`.
-`make uninstall` removes both.
-
-You can also run it in place with `./tclock ...`.
+`make uninstall` removes both. You can also run it in place with `./tclock ...`.
 
 ## Usage
 
@@ -87,8 +113,6 @@ They use fixed 256-color palette entries, so your terminal theme can't remap
 them (ANSI "cyan" is often something else in custom themes). On terminals with
 fewer than 256 colors, tclock falls back to the basic ANSI colors. To add one,
 put a name and a 256-color index in the `X256` table at the top of the script.
-
-Homebrew (once the tap is published): `brew install aram-ap/tclock/tclock`.
 
 ## Documentation
 
