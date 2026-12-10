@@ -193,7 +193,7 @@ def colors_svg():
     spec = T.parse_target("11:30am")
     ex = [  # (command shown, style, size, fg, bg, countdown only, hh:mm)
         ("tclock -s outline", "outline", 1, (0, 255, 255), None, False, False),
-        ("-c white --bg teal -s dots", "dots", 1, (255, 255, 255), T.bg_rgb("teal"), False, False),
+        ("-c white --bg teal -s shadow", "shadow", 1, (255, 255, 255), T.bg_rgb("teal"), False, False),
         ("-c '#ff8800' --bg '#102040' -s shadow", "shadow", 1, (255, 136, 0), (16, 32, 64), False, False),
         ("--bg white -c black -s double", "double", 1, (0, 0, 0), (255, 255, 255), False, False),
         ("-c yellow --bg purple -s lcd -z 2 -f hh:mm", "lcd", 2, T.fg_rgb("yellow"), T.bg_rgb("purple"), False, True),
