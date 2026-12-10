@@ -153,10 +153,11 @@ Add a background effect behind or around the clock:
 .BR matrix ,
 .BR tubes ,
 .BR stars ,
-.B fire
+.BR fire ,
+.B dvd
 or
-.BR dvd .
-See
+.B cava
+(which needs cava installed). See
 .BR "BACKGROUND EFFECTS" .
 .TP
 .BI \-V ", " \-\-vivid " N"
@@ -166,6 +167,26 @@ colors of the
 .B \-e rainbow
 digits. Up to 50 the digits keep 3:1 contrast; above it, the effects may trade
 some of it for color, down to 2:1.
+.TP
+.BI \-\-cava " SETTINGS"
+How
+.B \-B cava
+draws its bars: how many, which way they grow, how tall, how smooth, their
+colors and peak caps, as
+settings separated by commas, such as
+.BR bars=40,dir=center,sens=150,smooth=30 .
+See
+.BR CAVA .
+.TP
+.BI \-\-fps " N"
+The most frames a second tclock draws, 1 or more; the default is 60. There is
+no upper limit: how fast it really goes depends on the terminal and the
+computer.
+.B \-B cava
+draws at this rate and asks cava for it. The other effects move on 10 times
+a second, so
+.B \-\-fps
+can only slow them down. Keys are handled right away at any rate.
 .TP
 .BI \-s ", " \-\-style " STYLE"
 Choose how the digits are drawn. The default is
@@ -354,6 +375,12 @@ None of these work with
 .TP
 .B ?
 Show or hide a list of all the keys, with the option now in effect in each toggle in bold and underlined, and a bar showing the current style, size, colors, effects, format, blink setting and position. For the first 5 seconds after startup a dim "? help" reminder is shown in the bottom-left corner (top-left when the display is anchored at the bottom).
+In a terminal too small for all of it, the help wraps its long lines, shows
+the keys in two columns if the terminal is wide enough, and otherwise
+scrolls: the arrow keys,
+.BR j " and " k ,
+PgUp, PgDn, Home and End move it while it is open, and its last line says how
+much more there is above and below.
 .TP
 .B y
 Copy the
@@ -455,7 +482,7 @@ Cycle the color effect: none, gradient, rainbow.
 .TP
 .B B
 Cycle the background effect: none, gradient, flow, rainbow, matrix, tubes,
-stars, fire, dvd.
+stars, fire, dvd, cava (skipped when cava isn't installed).
 .TP
 .BR { " / " }
 Make the effects less or more vivid, in steps of 10 (see
@@ -623,6 +650,19 @@ Flames along the bottom of the screen.
 .TP
 .B dvd
 The clock bounces around the screen, taking a new color at every edge.
+.TP
+.B cava
+Bars of the sound that's playing, rising from the bottom of the screen, from
+.BR cava (1),
+the audio visualizer, if it's installed. The bars are shades of the digit
+color, or with
+.B \-e rainbow
+the same rainbow as the digits. tclock runs cava in the background with its
+own settings (the user's cava config isn't used), redraws at 60 frames a
+second while the effect is on (see
+.BR \-\-fps ), and stops cava when the effect is switched off
+or tclock quits. Behind the digits, the bars are softened wherever the
+digits would drop below 4.5:1 contrast.
 .PP
 The gradients are blended in OKLab, so their steps look even. matrix, tubes
 and stars keep clear of the clock; behind the digits, gradients and fire are
@@ -635,6 +675,75 @@ and
 .B \-\-watch
 ignore
 .BR \-B .
+.SH CAVA
+.B \-\-cava
+sets how
+.B \-B cava
+draws, as settings separated by commas, such as
+.B bars=40,dir=center,fx=gradient,color=purple+cyan,peaks=on.
+Settings left out keep their defaults.
+.TP
+.BR bars= \fIN\fR | auto
+How many bars across the screen, 2 or more. The default,
+.BR auto ,
+makes the bars one column wide, with
+.B gap=
+columns between them; fewer bars are wider.
+.TP
+.BR gap= \fIN\fR
+How many empty columns separate the bars; the default is 1, and 0 leaves
+none. With a set number of bars the gap comes out of each bar's width, and a
+bar always keeps at least one column.
+.TP
+.BR dir= up | down | center
+Which way the bars grow:
+.B up
+from the bottom of the screen (the default),
+.B down
+from the top, or
+.B center
+both ways from the middle.
+.TP
+.BR sens= \fIN\fR | auto
+How tall the bars are for a given loudness, as a percentage (100 is cava's
+usual scale; higher is taller). The default,
+.BR auto ,
+lets cava adjust it to the sound.
+.TP
+.BR smooth= \fIN\fR
+How much cava smooths the bars, from 0 (twitchy) to 100 (calm); the default
+is 50.
+.TP
+.BR fx= shade | rainbow | gradient | fire | solid
+How the bars are colored:
+.B shade
+dims them toward the bottom;
+.B rainbow
+spreads the hues across the bars (the same rainbow as
+.BR "\-e rainbow" );
+.B gradient
+fades from the bar color at the bottom of the screen to a second color at the
+top, so loud, tall bars reach it;
+.B fire
+colors them by height like the fire background, dark red to yellow;
+.B solid
+is one flat color. Without
+.BR fx= ,
+the bars are shaded, or with
+.B \-e rainbow
+in the rainbow.
+.TP
+.BR color= \fICOLOR\fR[+\fICOLOR\fR]
+The bar color, in place of the digit color, in any form
+.B \-c
+takes. A second color after a
+.B +
+is the top of a gradient (with one color, gradient fades toward a nearby
+hue).
+.TP
+.BR peaks= on | off
+A thin cap above each bar at its recent peak, which stays a moment, then
+falls. Off by default.
 .SH COLORS
 Named colors are fixed 256-color palette entries, so the terminal theme does not
 change them.

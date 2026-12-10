@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Generate docs/styles.svg, docs/colors.svg, docs/backgrounds.gif and docs/effects.gif for the README.
+"""Generate docs/styles.svg, docs/colors.svg, docs/cava.svg, docs/backgrounds.gif and docs/effects.gif for the README.
 
 Every character is drawn as shapes (rectangles, circles, lines), not as text in
 a font, so the images look the same in every browser: many fonts lack the block,
@@ -276,7 +276,7 @@ def backgrounds_frames(frames=60, warm=40, every=1):
     h, w, cols, step = 21, 84, 2, T.Backdrop.STEP  # roomy screens: the clock a small part of each
     white = T.fg_rgb("white")
     dvd_colors = [white, (0, 255, 255), (255, 135, 0), (175, 95, 255), (135, 255, 0), (255, 95, 175)]
-    fxs = T.BG_EFFECTS[1:]
+    fxs = [fx for fx in T.BG_EFFECTS[1:] if fx != "cava"]  # cava needs sound playing: docs/cava.svg
     tiles = {fx: T.Backdrop(fx) for fx in fxs}
     fg_of = {fx: white for fx in fxs}  # tclock -c white -B ...
     rows = -(-len(fxs) // cols)
@@ -306,6 +306,41 @@ def backgrounds_frames(frames=60, warm=40, every=1):
             body.append(caption(f"-B {fx}", x + tw / 2, y + th - 14, size=22))  # still readable drawn small
         if n >= warm and (n - warm) % every == 0:
             yield svg(W, H, "\n".join(body), "tclock's background effects: " + ", ".join(fxs))
+
+
+def cava_svg():
+    """-B cava, with made-up bar heights (a spectrum with two peaks) in place of
+    cava's: the same picture every time, without sound playing. White digits,
+    then the rainbow on synthwave's colors."""
+    import math, random
+    random.seed("cava")
+    spectrum = lambda n: [min(1, 0.55 * math.exp(-((i - n * 0.25) / (n * 0.12)) ** 2)
+                              + 0.35 * math.exp(-((i - n * 0.7) / (n * 0.1)) ** 2) + 0.08 + 0.1 * random.random())
+                          for i in range(n)]
+    real, T.CAVA.get = T.CAVA.get, spectrum
+    h, w, cols = 21, 84, 2
+    tiles = [("-B cava -c white", (255, 255, 255), (0, 0, 0), "none"),
+             ("-B cava -e rainbow --theme synthwave", T.parse_color("#ff7edb"), T.parse_color("#262335"), "rainbow")]
+    tw, th = w * CW, h * CH + CH * 3
+    W, H = cols * tw + (cols + 1) * CW, th + 2 * CW
+    body = ['<rect width="100%" height="100%" rx="8" fill="#0b0f14"/>']
+    try:
+        for k, (cap, fg, base, effect) in enumerate(tiles):
+            lines = T.frame(datetime(2026, 12, 10, 15, 23, 5), None, None, False, False, False, "block", 1, T.fg_attr(fg))
+            bh, bw = len(lines), max(len(l[0]) for l in lines)
+            rect = (*T.block_at(h, w, bh, bw, (1, 1)), bh, bw)
+            grid = [[(" ", 0)] * w for _ in range(h)]
+            T.place(grid, lines, (1, 1), rect[:2])
+            if effect != "none":
+                T.effect_colors(grid, effect, base, 0.0)
+            T.Backdrop("cava").paint(grid, rect, 0.0, fg, base, T.VIVID, effect)
+            x, y = CW + k * (tw + CW), CW
+            body.append(f'<rect x="{x}" y="{y}" width="{tw}" height="{th}" rx="6" fill="{hexc(base)}"/>')
+            body.append(grid_svg(grid, x, y + CH // 2, fg, base))
+            body.append(caption(cap, x + tw / 2, y + th - 14, size=16))
+    finally:
+        T.CAVA.get = real
+    return svg(W, H, "\n".join(body), "tclock's cava background effect: bars of the sound playing, behind the clock")
 
 
 def encode_gif(path, frames, fps, zoom):
@@ -369,7 +404,7 @@ def effects_frames(fps=5, seconds=8):
 
 if __name__ == "__main__":
     here = os.path.dirname(os.path.abspath(__file__))
-    for name, make in (("styles.svg", styles_svg), ("colors.svg", colors_svg)):
+    for name, make in (("styles.svg", styles_svg), ("colors.svg", colors_svg), ("cava.svg", cava_svg)):
         path = os.path.join(here, name)
         open(path, "w").write(make())
         print("wrote", path)

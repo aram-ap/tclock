@@ -183,8 +183,10 @@ tclock -l | --styles | -h | -v
 | `--theme NAME` | a color theme: the colors of a popular color scheme, and for some a digit style and effects. Any of `-c`, `-r`, `--bg`, `-s`, `-e`, `-B` and `-V` given too replaces that part of it. See [Themes](#themes) |
 | `--useterm` | use the terminal's own text color and background, also over a theme's (its style and effects stay). `-c` and `--bg` still apply |
 | `-e EFFECT`, `--effect EFFECT` | color effect: `none` (the default), `gradient` or `rainbow`. See [Effects](#effects) |
-| `-B EFFECT`, `--bg-effect EFFECT` | background effect: `none` (the default), `gradient`, `flow`, `rainbow`, `matrix`, `tubes`, `stars`, `fire` or `dvd`. See [Background effects](#background-effects) |
+| `-B EFFECT`, `--bg-effect EFFECT` | background effect: `none` (the default), `gradient`, `flow`, `rainbow`, `matrix`, `tubes`, `stars`, `fire`, `dvd` or `cava` (needs [cava](https://github.com/karlstav/cava) installed). See [Background effects](#background-effects) |
 | `-V N`, `--vivid N` | how much color the effects use, from 0 to 100 (default 50). Above 50, the effects may also trade some contrast for color, down to 2:1. See [Background effects](#background-effects) |
+| `--cava SETTINGS` | how `-B cava` draws, as settings separated by commas: `bars=N` or `auto` (how many bars; `auto` makes them one column wide), `gap=N` (empty columns between bars, default 1, 0 for none), `dir=up`, `down` or `center` (which way they grow), `sens=N` or `auto` (how tall, as a percentage; `auto` lets cava adjust), `smooth=0-100` (default 50), `fx=shade`, `rainbow`, `gradient`, `fire` or `solid` (how they're colored; by default shaded, or the rainbow with `-e rainbow`), `color=COLOR` or `COLOR+COLOR` (the bar color, and a second for the top of a gradient), `peaks=on` (a cap at each bar's recent peak that falls slowly). For example `--cava fx=gradient,color=purple+cyan,peaks=on`. See [Background effects](#background-effects) |
+| `--fps N` | the most frames a second tclock draws, 1 or more (default 60, no upper limit; how fast it really goes depends on your terminal and computer). `-B cava` draws at this rate (and asks cava for it); the other effects move 10 times a second, so `--fps` can only slow them down. Keys are handled right away whatever the rate |
 | `-o`, `--countdown-only` | show only the countdown (and its `until` line), not the clock. Needs a target |
 | `-s STYLE` | digit style, see [Styles](#styles) (default `block`) |
 | `-z SIZE`, `--size SIZE` | digit size from 1 (the default) to 8; shrinks to fit the terminal. The FIGlet styles have one size |
@@ -205,7 +207,7 @@ tclock -l | --styles | -h | -v
 | `-h`       | show help                                       |
 | `-v`       | show version                                    |
 
-Keys while running: `?` shows all the keys, with the current choice of each toggle in bold and underlined (`12h` / **24h**), a bar with the current settings and the `tclock` command that starts it just this way (a "? help" reminder shows for the first 5 seconds), `q` (or Esc) quits, `c` cycles colors, `r` picks a random color, Ctrl-Z undoes the last change to the settings and Ctrl-Y redoes it (any change, as far back as 200; handy after a Ctrl-R you liked: Ctrl-R again, then Ctrl-Z to get it back). Because Ctrl-Z is the undo key, it doesn't suspend tclock, except with `--noinput`. Ctrl-R randomizes the look (style, colors, effects and vividness, always with readable digits; the size, position, alignment, format, 12h/24h, `T-` and what's shown stay), `C` steps through background colors (starting with none) and `R` picks a random one, `i` inverts the colors (swaps the digit and background colors; pressed again, it puts them back), `t` toggles 12h/24h, `T` toggles the `T-` before the countdown, `o` and `O` show or hide the clock and the countdown (one of them always stays), `f` toggles `hh:mm:ss`/`hh:mm`, `b` toggles the blinking seconds colon, `s` and `S` step to the next and previous digit style, `e` cycles the color effects, `B` cycles the background effects, `h` and `H` switch to the next and previous theme (its name shows at the bottom for a moment), `{` and `}` make the effects less or more vivid, `+` and `-` make the digits bigger or smaller (`=` and `_` work too), `1`-`9` move the display (laid out like a numpad), and the arrow keys move it one step at a time. Scrolling the mouse wheel does nothing (most terminals would otherwise send it as arrow keys and move the clock); select text with Shift-drag.
+Keys while running: `?` shows all the keys, with the current choice of each toggle in bold and underlined (`12h` / **24h**), a bar with the current settings and the `tclock` command that starts it just this way (a "? help" reminder shows for the first 5 seconds; in a small terminal the help wraps its long lines, puts the keys in two columns when the terminal is wide enough, and otherwise scrolls with the arrow keys, `j` / `k`, PgUp / PgDn and Home / End, saying how much more there is), `q` (or Esc) quits, `c` cycles colors, `r` picks a random color, Ctrl-Z undoes the last change to the settings and Ctrl-Y redoes it (any change, as far back as 200; handy after a Ctrl-R you liked: Ctrl-R again, then Ctrl-Z to get it back). Because Ctrl-Z is the undo key, it doesn't suspend tclock, except with `--noinput`. Ctrl-R randomizes the look (style, colors, effects and vividness, always with readable digits; the size, position, alignment, format, 12h/24h, `T-` and what's shown stay), `C` steps through background colors (starting with none) and `R` picks a random one, `i` inverts the colors (swaps the digit and background colors; pressed again, it puts them back), `t` toggles 12h/24h, `T` toggles the `T-` before the countdown, `o` and `O` show or hide the clock and the countdown (one of them always stays), `f` toggles `hh:mm:ss`/`hh:mm`, `b` toggles the blinking seconds colon, `s` and `S` step to the next and previous digit style, `e` cycles the color effects, `B` cycles the background effects, `h` and `H` switch to the next and previous theme (its name shows at the bottom for a moment), `{` and `}` make the effects less or more vivid, `+` and `-` make the digits bigger or smaller (`=` and `_` work too), `1`-`9` move the display (laid out like a numpad), and the arrow keys move it one step at a time. Scrolling the mouse wheel does nothing (most terminals would otherwise send it as arrow keys and move the clock); select text with Shift-drag.
 
 To keep a look you've set up with the keys, press `y`: it copies the command for what's on screen (for example `tclock -12 -c pink -B flow -s hash -z 2 -a tr +2h`) to the clipboard, and prints it again when you quit, in case your terminal doesn't allow clipboard access. Only the options that differ from the defaults are included.
 
@@ -561,6 +563,18 @@ Labels and the help keep the plain digit color. Effects look smoothest on a
 - `stars`: a starfield, flying out from the middle of the screen.
 - `fire`: flames along the bottom of the screen.
 - `dvd`: the clock bounces around the screen, taking a new color at every edge.
+- `cava`: bars of the sound that's playing, rising from the bottom of the
+  screen, from [cava](https://github.com/karlstav/cava), the audio visualizer
+  (only if it's installed: `B` and Ctrl-R skip it otherwise). The bars are
+  shades of the digit color, or with `-e rainbow` the same rainbow as the
+  digits. tclock runs cava in the background with its own settings (your cava
+  config isn't used), at 60 frames a second (`--fps` changes it), and stops it
+  when you switch the effect off or quit. `--cava` sets the number of bars,
+  which way they grow (`up`, `down` or from the `center`), their sensitivity
+  their smoothing, their colors and peak caps:
+  `tclock -B cava --cava dir=center,fx=gradient,color=purple+cyan,peaks=on`.
+
+![tclock's cava background effect: bars of sound behind white digits, and in the rainbow with the synthwave theme](docs/cava.svg)
 
 The gradients are blended in [OKLab](https://bottosson.github.io/posts/oklab/),
 so their steps look even and they don't go muddy in the middle. `-V` (or `{`
@@ -568,7 +582,8 @@ and `}` while running) sets how much color they use, from 0 (subtle) to 100
 (rich); it affects the `-e rainbow` digits too. Up to 50 the digits keep 3:1
 contrast; above it, the effects may trade some of it for color, down to 2:1. matrix, tubes
 and stars keep clear of the clock. Behind the digits, gradients and fire are
-softened wherever the digits would drop below 3:1 contrast. The colored effects
+softened wherever the digits would drop below 3:1 contrast, and cava's bars
+below 4.5:1. The colored effects
 assume a dark terminal unless you give `--bg`, and look best on a 24-bit color
 terminal. `--print` and `--watch` ignore `-B`.
 

@@ -19,8 +19,12 @@ TARGET  11:30am, 17:00, +90m, +1h30m, +2d, -01:30:00 (none: just the clock)
                       theme's; -c and --bg still apply)
   -e, --effect E      color effect: gradient, rainbow
   -B, --bg-effect E   background effect: gradient, flow, rainbow, matrix,
-                      tubes, stars, fire, dvd
+                      tubes, stars, fire, dvd, cava (needs cava)
   -V, --vivid N       how much color the effects use, 0-100 (default 50)
+  --cava SETTINGS     -B cava's bars, e.g. bars=40,dir=center,fx=gradient,
+                      color=purple+cyan,peaks=on (man tclock: CAVA)
+  --fps N             most frames a second (default 60, for -B cava;
+                      the other effects move 10 times a second)
   -s, --style S       digit style (--styles lists them)
   -z, --size N        size, 1-8
   -a, --anchor A      position: tl tc tr ml c mr bl bc br (default c)
@@ -602,7 +606,53 @@ CYCLE = [s for s in STYLES if s != "sextant"]
 FIXED = set(FIGLET) | {"text"}  # styles drawn at one size only
 MAX_SIZE = 8
 EFFECTS = ["none", "gradient", "rainbow"]
-BG_EFFECTS = ["none", "gradient", "flow", "rainbow", "matrix", "tubes", "stars", "fire", "dvd"]
+BG_EFFECTS = ["none", "gradient", "flow", "rainbow", "matrix", "tubes", "stars", "fire", "dvd", "cava"]
+CAVA_DEFAULTS = {"bars": "auto", "gap": 1, "dir": "up", "sens": "auto", "smooth": 50,  # --cava
+                 "fx": "auto", "color": None, "peaks": "off"}
+CAVA_DIRS = ("up", "down", "center")
+# the bars' colors: auto is shade, or rainbow with -e rainbow
+CAVA_FX = ("auto", "shade", "rainbow", "gradient", "fire", "solid")
+
+
+def parse_cava(text):
+    """--cava's settings (bars=40,dir=center,sens=150,smooth=30) over the
+    defaults, or an error message (a str)."""
+    out = dict(CAVA_DEFAULTS)
+    for part in filter(None, (p.strip() for p in text.lower().split(","))):
+        key, _, value = part.partition("=")
+        key, value = key.strip(), value.strip()
+        if key == "bars" and (value == "auto" or value.isdigit() and int(value) >= 2):
+            out["bars"] = value if value == "auto" else int(value)
+        elif key == "gap" and value.isdigit():
+            out["gap"] = int(value)
+        elif key in ("dir", "direction") and value in CAVA_DIRS:
+            out["dir"] = value
+        elif key in ("sens", "sensitivity") and (value == "auto" or value.isdigit() and int(value) >= 1):
+            out["sens"] = value if value == "auto" else int(value)
+        elif key == "smooth" and value.isdigit() and int(value) <= 100:
+            out["smooth"] = int(value)
+        elif key in ("fx", "effect") and value in CAVA_FX:
+            out["fx"] = value
+        elif key in ("color", "colors") and value and all(parse_color(c) for c in value.split("+")[:2]) \
+                and value.count("+") <= 1:
+            out["color"] = value
+        elif key == "peaks" and value in ("on", "off", "yes", "no", "1", "0"):
+            out["peaks"] = "on" if value in ("on", "yes", "1") else "off"
+        else:
+            return (f"tclock: --cava: can't use '{part}'. It takes, separated by commas: bars=N or auto, gap=N, "
+                    f"dir={' / '.join(CAVA_DIRS)}, sens=N (percent) or auto, smooth=0-100, "
+                    f"fx={' / '.join(CAVA_FX[1:])}, color=COLOR or COLOR+COLOR, peaks=on / off "
+                    "(man tclock: CAVA)")
+    return out
+
+
+def cava_text(settings):
+    """--cava's value for settings: only what differs from the defaults."""
+    return ",".join(f"{k}={settings[k]}" for k in CAVA_DEFAULTS if settings.get(k, CAVA_DEFAULTS[k]) != CAVA_DEFAULTS[k])
+
+
+FPS = 60  # --fps: the most frames a second drawn (cava's bars use them all); no upper limit
+STEP_FPS = 10  # the other effects move on every 0.1 s: drawing them faster changes nothing
 VIVID = 50  # -V / { }: how much color the effects use, 0-100
 
 
@@ -683,6 +733,7 @@ NUMPAD = {  # keys 1-9 pick an anchor, laid out like a numeric keypad
     "1": (2, 0), "2": (2, 1), "3": (2, 2),
 }
 ARROWS = {"UP": (-1, 0), "DOWN": (1, 0), "LEFT": (0, -1), "RIGHT": (0, 1)}
+HELP_SCROLL = ("UP", "DOWN", "k", "j", "PGUP", "PGDN", "HOME", "END")  # keys that scroll the open help
 # text attributes: flags in the low 8 bits, then a has-color bit, then the
 # color as 24-bit RGB above it
 BOLD, DIM, BLINK, TEXT, UNDER = 1, 2, 4, 8, 16  # TEXT: interface text, not digits; UNDER: underlined
@@ -1069,7 +1120,8 @@ class Screen:
         return h, w
 
     def keys(self, timeout):
-        """Keys pressed within timeout seconds: characters, or UP/DOWN/LEFT/RIGHT/ESC."""
+        """Keys pressed within timeout seconds: characters, or UP/DOWN/LEFT/RIGHT,
+        PGUP/PGDN/HOME/END or ESC."""
         try:
             if not select.select([self.fd], [], [], timeout)[0]:
                 return []
@@ -1083,7 +1135,9 @@ class Screen:
                 continue
             m = re.match(r"\x1b[\[O](<?[0-9;]*)([A-Za-z~])", data[i:])
             if m:  # an escape sequence (or an SGR mouse report): keep the arrows, drop the rest
-                arrow = {"A": "UP", "B": "DOWN", "C": "RIGHT", "D": "LEFT"}.get(m[2])
+                arrow = {"A": "UP", "B": "DOWN", "C": "RIGHT", "D": "LEFT", "H": "HOME", "F": "END"}.get(m[2])
+                if m[2] == "~":  # PgUp, PgDn, Home and End as most terminals send them
+                    arrow = {"5": "PGUP", "6": "PGDN", "1": "HOME", "7": "HOME", "4": "END", "8": "END"}.get(m[1])
                 if arrow: keys.append(arrow)
                 i += m.end()
             else:
@@ -1248,7 +1302,8 @@ def settings(style, size, shown, color, bg, effect, h12, secs, blink, anchor,
 
 def command_line(target=None, h12=False, secs=True, blink=False, color="cyan", bg=None, effect="none",
                  bgfx="none", vivid=VIVID, style="block", size=1, anchor=(1, 1), align="center",
-                 only=False, nocount=False, prefix=False, simple=False, mono=False, theme=None, useterm=False):
+                 only=False, nocount=False, prefix=False, simple=False, mono=False, theme=None, useterm=False,
+                 fps=FPS):
     """The tclock command that starts with the display as it is now: only the
     options that differ from the defaults (or from the theme's, when started
     with one), quoted for the shell. useterm: the terminal's text color, for a
@@ -1279,6 +1334,8 @@ def command_line(target=None, h12=False, secs=True, blink=False, color="cyan", b
     add(prefix and counting, "-T")
     add(simple, "--simple")
     add(mono, "--mono")
+    add(fps != FPS, "--fps", str(fps))
+    add(bool(cava_text(CAVA.settings)), "--cava", cava_text(CAVA.settings))
     add(counting, target or "")
     return " ".join(["tclock"] + [shlex.quote(o) for o in opts])
 
@@ -1293,17 +1350,65 @@ def wrap_words(text, width):
     return lines
 
 
-def help_lines(attr, current=(), command=""):
-    """The key list, then a bar with the current settings (current: (name,
-    value) pairs) and the command that starts tclock this way, wrapped to the
-    width of the key list."""
+def _wrap_spans(text, width):
+    """text broken at spaces into lines of at most width characters, as (start,
+    end) positions in text, so a word's place on screen can be found again."""
+    out, cur = [], None
+    for m in re.finditer(r"\S+", text):
+        if cur is None:
+            cur = [m.start(), m.end()]
+        elif m.end() - cur[0] <= width:
+            cur[1] = m.end()
+        else:
+            out.append(tuple(cur))
+            cur = [m.start(), m.end()]
+    return out + [tuple(cur)] if cur else [(0, 0)]
+
+
+def _help_layout(attr, current, command, marks, width, cols):
+    """The help as lines of text in cols columns of keys (1 or 2), each at most
+    width characters (the whole block, both columns), and the cells to draw
+    bold and underlined: [(line, x, length)]."""
+    gap = 4
+    cw = width if cols == 1 else (width - gap) // 2
     kw = max(len(k) for k, _ in HELP)
-    rows = [(f"{k:<{kw}}  {d}") for k, d in HELP]
-    bw = max(len(r) for r in rows)
+    dw = max(8, cw - kw - 2)
+    groups = []  # HELP entries, the rows under "1-9" kept with it: [[(text, i, start)]]
+    for i, (k, d) in enumerate(HELP):
+        spans = _wrap_spans(d, dw) if k else [(0, len(d))]  # the numpad rows are a diagram: not wrapped
+        rows = [(f"{k if n == 0 else '':<{kw}}  {d[s:e]}", i, s) for n, (s, e) in enumerate(spans)]
+        if k or not groups:
+            groups.append(rows)
+        else:
+            groups[-1] += rows
+    columns = [[r for g in groups for r in g]]
+    if cols == 2:  # split between groups, as evenly as they allow
+        total, best = sum(map(len, groups)), None
+        for n in range(1, len(groups)):
+            left = sum(len(g) for g in groups[:n])
+            if best is None or max(left, total - left) < best[0]:
+                best = (max(left, total - left), n)
+        columns = [[r for g in groups[:best[1]] for r in g], [r for g in groups[best[1]:] for r in g]]
+    bw = width if cols == 2 else min(width, max(len(r[0]) for r in columns[0]))
     lines = [("tclock keys".ljust(bw), attr | TEXT | BOLD), ("", 0)]
-    lines += [(r.ljust(bw), attr | TEXT) for r in rows]
+    cells = []
+    for y in range(max(map(len, columns))):
+        text = ""
+        for c, col in enumerate(columns):
+            x0 = c * (cw + gap)
+            text = text.ljust(x0)
+            if y < len(col):
+                row, i, s = col[y]
+                text += row
+                desc = HELP[i][1]
+                spans = [(m.group().rstrip(":"), m.start()) for m in re.finditer(r"[^\s/·]+", desc)]
+                for word, nth in marks.get(i, ()):
+                    at = [p for w, p in spans if w == word]
+                    if nth < len(at) and s <= at[nth] < s + len(row) - kw - 2:
+                        cells.append((len(lines), x0 + kw + 2 + at[nth] - s, len(word)))
+        lines.append((text.ljust(bw), attr | TEXT))
     if current:
-        lines += [("─" * bw, attr | TEXT | DIM)]
+        lines.append(("─" * bw, attr | TEXT | DIM))
         bar = [""]
         for name, value in current:
             item = f"{name} {value}"
@@ -1313,8 +1418,46 @@ def help_lines(attr, current=(), command=""):
         lines += [(b.ljust(bw), attr | TEXT | DIM) for b in bar]
     if command:
         lines += [("", 0)] + [(c.ljust(bw), attr | TEXT) for c in wrap_words(command, bw)]
-        lines += [("(y copies it)".ljust(bw), attr | TEXT | DIM)]
-    return lines
+        lines.append(("(y copies it)".ljust(bw), attr | TEXT | DIM))
+    return lines, cells
+
+
+def help_view(attr, h, w, current=(), command="", marks=None, scroll=0):
+    """The help for an h x w screen: the key list, a bar with the current
+    settings and the command that starts tclock this way. When it doesn't fit,
+    long lines wrap; a wide, short screen gets the keys in two columns; and if it
+    still doesn't fit, it scrolls, under a title that stays put and above a line
+    saying how much more there is. Returns (lines, cells to mark bold and
+    underlined as (line, x, length), the most it can scroll)."""
+    marks = marks or {}
+    width = max(20, w - 2)
+    natural = max(len(f"{k:<{max(len(k) for k, _ in HELP)}}  {d}") for k, d in HELP)
+    one = _help_layout(attr, current, command, marks, min(natural, width), 1)
+    if len(one[0]) <= h:
+        return one[0], one[1], 0
+    best = one
+    if (width - 4) // 2 >= natural:  # two columns, only if nothing in them has to wrap
+        two = _help_layout(attr, current, command, marks, 2 * natural + 4, 2)
+        if len(two[0]) <= h:
+            return two[0], two[1], 0
+        best = min(one, two, key=lambda lay: len(lay[0]))
+    lines, cells = best
+    view = max(1, h - 2)  # the title above, the "more" line below
+    body = lines[1:]
+    most = max(0, len(body) - view)
+    scroll = min(max(scroll, 0), most)
+    shown = body[scroll: scroll + view]
+    bw = len(lines[0][0])
+    above, below = scroll, len(body) - scroll - len(shown)
+    counts = " · ".join(filter(None, (f"↑ {above} more" if above else "", f"↓ {below} more" if below else "")))
+    for more in (f"{counts} · arrows / PgUp / PgDn scroll · ? or Esc closes",  # the longest that fits
+                 f"{counts} · arrows scroll · Esc closes", f"{counts} · Esc closes",
+                 " ".join(filter(None, (f"↑{above}" if above else "", f"↓{below}" if below else "", "Esc")))):
+        if len(more) <= bw:
+            break
+    out = [lines[0]] + shown + [(more[:bw].ljust(bw), attr | TEXT | DIM)]
+    cells = [(y - scroll, x, n) for y, x, n in cells if 1 <= y - scroll <= len(shown)]
+    return out, cells, most
 
 
 def help_marks(inverted, h12, prefix, clock, counting, secs, blink, effect, anchor):
@@ -1331,22 +1474,14 @@ def help_marks(inverted, h12, prefix, clock, counting, secs, blink, effect, anch
     return rows
 
 
-def draw_marks(grid, top, left, marks):
-    """Make the words in marks (from help_marks) bold and underlined in the help
-    placed with its top-left corner at (top, left)."""
-    kw = max(len(k) for k, _ in HELP)
-    start = kw + 2  # where the descriptions begin
-    for i, words in marks.items():
-        desc, y = HELP[i][1], top + 2 + i
-        spans = [(m.group().rstrip(":"), m.start()) for m in re.finditer(r"[^\s/·]+", desc)]  # "colon:" -> colon
-        for word, nth in words:
-            at = [s for w, s in spans if w == word]
-            if nth < len(at) and 0 <= y < len(grid):
-                for j in range(len(word)):
-                    x = left + start + at[nth] + j
-                    if 0 <= x < len(grid[0]):
-                        ch, a = grid[y][x]
-                        grid[y][x] = (ch, a | BOLD | UNDER)
+def mark_cells(grid, top, left, cells):
+    """Make the cells from help_view bold and underlined, for the help placed
+    with its top-left corner at (top, left)."""
+    for y, x, n in cells:
+        for j in range(n):
+            if 0 <= top + y < len(grid) and 0 <= left + x + j < len(grid[0]):
+                ch, a = grid[top + y][left + x + j]
+                grid[top + y][left + x + j] = (ch, a | BOLD | UNDER)
 
 
 def hint(grid, anchor, attr, text="? help"):
@@ -1491,6 +1626,123 @@ def hue_of(fg, shift=0.0, light=0.5):
     return tuple(round(v * 255) for v in colorsys.hls_to_rgb((h + shift) % 1, light, 1.0 if s > 0.1 else 0.0))
 
 
+class Cava:
+    """cava (the audio visualizer) running in the background for -B cava, with
+    its own config: raw output, one line of bar heights per frame. A thread
+    keeps the latest frame; tclock draws it. Started when the effect is drawn,
+    stopped when it's switched off and when tclock exits."""
+
+    def __init__(self):
+        self.proc, self.bars, self.levels, self.conf = None, 0, [], None
+        self.fps, self.started_fps = FPS, None  # frames a second asked of cava (--fps), and those it runs at
+        self.settings = dict(CAVA_DEFAULTS)  # --cava
+
+    @staticmethod
+    def installed():
+        import shutil
+        return shutil.which("cava") is not None
+
+    def get(self, bars):
+        """The latest bar heights (0 to 1), starting cava (or restarting it for a
+        new number of bars) if needed. Empty until cava sends its first frame."""
+        if self.proc is None or bars != self.bars or self.fps != self.started_fps or self.proc.poll() is not None:
+            if self.proc is not None and self.proc.poll() is not None and bars == self.bars and self.fps == self.started_fps:
+                return self.levels  # cava quit (no audio input?): don't start it again every frame
+            self.start(bars)
+        return self.levels
+
+    def start(self, bars):
+        import subprocess, tempfile, threading
+        self.stop()
+        self.bars, self.levels, self.started_fps = bars, [], self.fps
+        fd, self.conf = tempfile.mkstemp(prefix="tclock-cava-", suffix=".conf")
+        with os.fdopen(fd, "w") as f:
+            sens = self.settings["sens"]
+            f.write(f"[general]\nbars = {bars}\nframerate = {self.fps}\n"
+                    + ("autosens = 1\n" if sens == "auto" else f"autosens = 0\nsensitivity = {sens}\n")
+                    + f"[smoothing]\nnoise_reduction = {self.settings['smooth']}\n"
+                    "[output]\nmethod = raw\nraw_target = /dev/stdout\ndata_format = ascii\n"
+                    "ascii_max_range = 1000\nbar_delimiter = 59\nframe_delimiter = 10\nchannels = mono\n")
+        try:
+            self.proc = subprocess.Popen(["cava", "-p", self.conf], stdin=subprocess.DEVNULL,
+                                         stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, start_new_session=True)
+        except OSError:
+            self.proc = None
+            return
+        proc = self.proc
+
+        conf = self.conf
+
+        def read():
+            nonlocal conf
+            for line in proc.stdout:
+                try:
+                    levels = [int(v) / 1000 for v in line.decode("ascii", "replace").strip().rstrip(";").split(";") if v]
+                except ValueError:
+                    continue
+                if conf:  # cava has read its config by its first frame: nothing to leave behind, even if killed
+                    try:
+                        os.unlink(conf)
+                    except OSError:
+                        pass
+                    conf = None
+                if proc is self.proc:
+                    self.levels = levels
+        threading.Thread(target=read, daemon=True).start()
+
+    def stop(self):
+        if self.proc is not None:
+            if self.proc.poll() is None:
+                self.proc.terminate()
+                try:
+                    self.proc.wait(timeout=1)
+                except Exception:
+                    self.proc.kill()
+            self.proc = None
+        if self.conf:
+            try:
+                os.unlink(self.conf)
+            except OSError:
+                pass
+            self.conf = None
+        self.levels = []
+
+
+CAVA = Cava()
+BARS = " ▁▂▃▄▅▆▇█"  # a bar's top, in eighths of a cell
+
+
+BAR_STEPS = 63  # a bar's colors from bottom to top: fine enough that no bands show
+
+
+@functools.lru_cache(maxsize=65536)
+def bar_color(fx, ink, top, base, step):
+    """A cava bar's color at height step (0 at the bottom to BAR_STEPS at the
+    top of the room it has): ink, and top for a second color (--cava
+    color=A+B), drawn as fx (shade, rainbow, gradient, fire or solid; rainbow's
+    ink is already the hue for its column)."""
+    f = step / BAR_STEPS
+    if fx == "fire":
+        return fire_color(10 + 26 * f, base)
+    if fx == "solid":
+        return ink
+    if fx == "gradient":  # the full colors, bottom to top (with one color, toward a nearby hue)
+        return mix_ok(ink, top or hue_of(ink, 0.25), f)
+    return mix_ok(base, mix_ok(ink, top, f) if top else ink, 0.35 + 0.65 * f)  # shade and rainbow: dim at the bottom
+
+
+@functools.lru_cache(maxsize=None)
+def readable_behind(fg, c, base):
+    """Color c eased toward base until digits in fg read at 4.5:1 on it (or as
+    well as they do on base), for a bar behind the clock."""
+    need = min(4.5, contrast(fg, base))
+    for i in range(21):
+        e = mix_ok(c, base, i / 20)
+        if contrast(fg, e) >= need:
+            return e
+    return base
+
+
 class Backdrop:
     """A background effect (-B, the B key), behind or around the clock. The
     animated ones keep their own state and move on in steps of STEP seconds,
@@ -1504,16 +1756,20 @@ class Backdrop:
     stars: a starfield, flying out from the middle.
     fire: flames along the bottom of the screen.
     dvd: no background; the clock bounces around the screen instead, taking a
-    new color at every edge."""
+    new color at every edge.
+    cava: bars of the sound playing, from cava (if it's installed), rising from
+    the bottom of the screen behind the clock."""
     STEP = 0.1
 
     def __init__(self, kind="none"):
         self.kind, self.shape, self.last, self.bounced = kind, None, None, False
         self.pos, self.vel = None, [0.5, 1.0]
+        self.peaks, self.peak_t = [], None  # cava's peak caps
 
     def _reset(self, h, w):
         self.shape = (h, w)
         self.drops, self.chars, self.tubes, self.heads, self.stars, self.heat = {}, None, {}, [], [], None
+        self.peaks, self.peak_t = [], None  # cava's peak caps
 
     def advance(self, t, h, w, rect):
         """Move the effect on to time t (rect: the clock's y, x, height, width,
@@ -1676,6 +1932,75 @@ class Backdrop:
         elif k == "tubes":
             for (y, x), (ch, c) in self.tubes.items():
                 draw(y, x, ch, c)
+        elif k == "cava":
+            want, gap = CAVA.settings["bars"], CAVA.settings["gap"]
+            # auto: bars one column wide, gap columns apart
+            n = max(2, min(w, want if want != "auto" else max(8, min(w // (1 + gap), 400))))
+            start = lambda b: -(-b * w // n)  # a bar's first column
+            levels = CAVA.get(n)
+            if not levels:
+                return
+            way = CAVA.settings["dir"]
+            room = max(1, h // 2) if way == "center" else max(1, h - 1)  # rows a bar can fill
+            mid = h // 2
+            fx = CAVA.settings["fx"]
+            if fx == "auto":
+                fx = "rainbow" if effect == "rainbow" else "shade"
+            inks = [fg_rgb(parse_color(c), None) for c in (CAVA.settings["color"] or "").split("+") if c]
+            ink1, top = (inks[0] if inks else fg), (inks[1] if len(inks) > 1 else None)
+            peaks = CAVA.settings["peaks"] == "on"
+            if peaks:  # each bar's peak: [height (0-1), held until]; it falls once the hold is over
+                if len(self.peaks) != len(levels):
+                    self.peaks = [[0.0, 0.0] for _ in levels]
+                dt = min(0.2, t - self.peak_t) if self.peak_t else 0
+                self.peak_t = t
+                for pk, v in zip(self.peaks, levels):
+                    if v >= pk[0]:
+                        pk[:] = [min(1, v), t + 0.6]
+                    elif t > pk[1]:
+                        pk[0] = max(v, pk[0] - 0.7 * dt)
+            for x in range(w):
+                bar = x * n // w
+                if bar >= len(levels):
+                    continue
+                span = start(bar + 1) - start(bar)
+                if x - start(bar) >= span - min(gap, span - 1):  # the bar's last columns: the gap (a bar keeps one)
+                    continue
+                eighths = round(min(levels[bar], 1) * room * 8)
+                ink = rainbow(rainbow_hue(t, x), base, vivid) if fx == "rainbow" else ink1
+                at = lambda rows: bar_color(fx, ink, top, base, min(BAR_STEPS, round(rows / room * BAR_STEPS)))
+                for row in range(-(-eighths // 8)):
+                    part = min(8, eighths - row * 8)
+                    c = at(row + 0.5)
+                    near_end, far_end = at(row + 0.25), at(row + 0.75)  # the cell's two halves, from the bar's foot
+                    # (y, the bar's tip at this row): rising (eighth blocks from the bottom) or hanging
+                    # (only half and eighth blocks exist from the top: the tip rounds to one of them)
+                    hang = BARS[part] if part == 8 else "▀" if part >= 3 else "▔"
+                    spots = {"up": [(h - 1 - row, BARS[part], True)], "down": [(row, hang, False)],
+                             "center": [(mid - 1 - row, BARS[part], True), (mid + row, hang, False)]}[way]
+                    for y, tip, rising in spots:
+                        if not 0 <= y < h:
+                            continue
+                        ch, a = grid[y][x]
+                        if a & TEXT:  # the labels and hints stay as they are
+                            continue
+                        if ch != " " or self._near(rect, y, x):  # on and around the clock: behind it, eased so it reads
+                            if part == 8:
+                                put(y, x, readable_behind(rgb_of(a) if a & HAS_FG else fg, c, base))
+                        elif part == 8 and near_end != far_end:  # a whole cell: ▀ in one color over the other
+                            upper, lower = (far_end, near_end) if rising else (near_end, far_end)
+                            grid[y][x] = ("▀", fg_attr(upper) | bg_attr(lower))
+                        else:
+                            grid[y][x] = (tip, fg_attr(c))
+                if peaks:  # a thin cap where the bar last peaked, in the bar's top color, a little lighter
+                    r = int(self.peaks[bar][0] * room)
+                    if r >= -(-eighths // 8) and self.peaks[bar][0] > 0.02:  # above the bar's top row
+                        c = mix_ok(bar_color(fx, ink, top, base, BAR_STEPS), text_on(base), 0.25)
+                        for y, cap in {"up": [(h - 1 - r, "▁")], "down": [(r, "▔")],
+                                       "center": [(mid - 1 - r, "▁"), (mid + r, "▔")]}[way]:
+                            if 0 <= y < h and grid[y][x][0] == " " and not grid[y][x][1] & TEXT \
+                                    and not self._near(rect, y, x):
+                                grid[y][x] = (cap, fg_attr(c))
         elif k == "stars":
             light = text_on(base)
             for s in self.stars:
@@ -1699,7 +2024,7 @@ def fmt_clock(now, h12, secs=True):
 
 def main(scr, spec, color, h12, anchor, simple=False, prefix=False, style="block", size=1,
          noinput=False, mono=False, secs=True, blink=False, bg=None, only=False, effect="none",
-         bgfx="none", align="center", vivid=VIVID, target=None, theme=None, useterm=False):
+         bgfx="none", align="center", vivid=VIVID, target=None, theme=None, useterm=False, fps=FPS):
     """Run the clock until q. Returns the command copied with y, if any, to be
     printed once the screen is back to normal."""
     scr.bg = bg_rgb(bg) if bg else None
@@ -1710,6 +2035,7 @@ def main(scr, spec, color, h12, anchor, simple=False, prefix=False, style="block
     start = datetime.now()
     fixed = start + spec[1] if spec and spec[0] == "rel" else None
     show_help = False
+    help_scroll, help_most = 0, 0  # how far the help is scrolled, and how far it can be (in a small terminal)
     shown = size  # the size actually drawn, after shrinking to fit
     born = time.monotonic()
     nocount = False  # O hides the countdown (o hides the clock: only)
@@ -1721,8 +2047,15 @@ def main(scr, spec, color, h12, anchor, simple=False, prefix=False, style="block
                     align, h12, secs, blink, prefix, only, nocount, inverted, theme)
     undo, redo, last = [], [], None
     inverted = None  # after i: ((color, bg) before, (color, bg) after), so a second i restores exactly
+    next_frame = time.monotonic()
     while True:
-        keys = scr.keys(0.1)  # also paces the loop
+        # the wait for keys paces the loop: a frame every 0.1 s, or every 1/60 s for
+        # cava's bars, counting the time the last frame took to draw
+        pace = 1 / (fps if bgfx == "cava" else min(fps, STEP_FPS))
+        keys = scr.keys(max(0.0, min(next_frame, time.monotonic() + pace) - time.monotonic()))
+        now_t = time.monotonic()
+        if now_t >= next_frame:  # a key can wake the loop early: the frames keep their own time
+            next_frame = max(next_frame + pace, now_t)
         if noinput: keys = []  # ignore every key (read anyway, so none reach the shell); only Ctrl-C quits
         now = datetime.now()
         h, w = scr.size()
@@ -1749,11 +2082,17 @@ def main(scr, spec, color, h12, anchor, simple=False, prefix=False, style="block
                 continue
             if k == "ESC" and show_help: show_help = False
             elif k in ("q", "ESC"): return copied
-            if k == "?": show_help = not show_help
+            if k == "?": show_help, help_scroll = not show_help, 0
+            if show_help and k in HELP_SCROLL:  # while the help is open, these scroll it instead
+                page = max(1, h - 3)
+                step = {"UP": -1, "k": -1, "DOWN": 1, "j": 1, "PGUP": -page, "PGDN": page,
+                        "HOME": -help_most - 1, "END": help_most + 1}[k]
+                help_scroll = min(max(0, help_scroll + step), help_most)
+                continue
             if k == "y":  # copy the command for this display (OSC 52: the terminal's clipboard)
                 copied = command_line(target, h12, secs, blink, own_color if bgfx == "dvd" else color, bg,
                                       effect, bgfx, vivid, style, size, anchor, align, only, nocount,
-                                      prefix, simple, mono, theme, useterm)
+                                      prefix, simple, mono, theme, useterm, fps)
                 scr.write("\x1b]52;c;" + base64.b64encode(copied.encode()).decode() + "\x07")
                 notice = ("copied: " + copied, time.monotonic() + 3)
             # c / r work through the named colors (from a custom color, c starts at the first)
@@ -1768,7 +2107,8 @@ def main(scr, spec, color, h12, anchor, simple=False, prefix=False, style="block
                 color = random.choice([c for c in COLORS if contrast(fg_rgb(c, bg), back) >= 3]
                                       or (allowed(bg) if bg else COLORS))  # readable on it
                 style = random.choice(CYCLE)
-                effect, bgfx = random.choice(EFFECTS), random.choice(BG_EFFECTS)
+                effect = random.choice(EFFECTS)
+                bgfx = random.choice([b for b in BG_EFFECTS if b != "cava" or Cava.installed()])
                 vivid = random.choice(range(20, 101, 10))
                 backdrop, own_color, inverted = Backdrop(bgfx), color, None
             if k == "i":  # invert: the digit color and the background trade places
@@ -1810,6 +2150,8 @@ def main(scr, spec, color, h12, anchor, simple=False, prefix=False, style="block
                 if bgfx == "dvd":
                     color = own_color
                 bgfx = BG_EFFECTS[(BG_EFFECTS.index(bgfx) + 1) % len(BG_EFFECTS)]
+                if bgfx == "cava" and not Cava.installed():  # skipped without cava
+                    bgfx = BG_EFFECTS[(BG_EFFECTS.index(bgfx) + 1) % len(BG_EFFECTS)]
                 backdrop, scr.shape = Backdrop(bgfx), None  # the whole screen changes: redraw all
             if k in ("h", "H"):  # the next or previous theme, all of it (with --useterm, its style and effects)
                 names = list(THEMES)
@@ -1848,10 +2190,13 @@ def main(scr, spec, color, h12, anchor, simple=False, prefix=False, style="block
                                not only, bool(spec) and not nocount, prefix, bgfx, align, vivid, theme)
             command = command_line(target, h12, secs, blink, own_color if bgfx == "dvd" else color, bg,
                                    effect, bgfx, vivid, style, size, anchor, align, only, nocount,
-                                   prefix, simple, mono, theme, useterm)
-            top, left, _, _ = place(grid, help_lines(attr, current, command), (1, 1))
-            draw_marks(grid, top, left, help_marks(inverted is not None, h12, prefix, not only,
-                                                   bool(spec) and not nocount, secs, blink, effect, anchor))
+                                   prefix, simple, mono, theme, useterm, fps)
+            marks = help_marks(inverted is not None, h12, prefix, not only, bool(spec) and not nocount,
+                               secs, blink, effect, anchor)
+            view, cells, help_most = help_view(attr, h, w, current, command, marks, help_scroll)
+            help_scroll = min(help_scroll, help_most)
+            top, left, _, _ = place(grid, view, (1, 1))
+            mark_cells(grid, top, left, cells)
             if time.monotonic() < notice[1]: hint(grid, (0, 0), attr, notice[0])
             scr.draw(grid)
             continue
@@ -1870,6 +2215,8 @@ def main(scr, spec, color, h12, anchor, simple=False, prefix=False, style="block
             effect_colors(grid, effect, scr.bg, time.monotonic(), vivid)
         if time.monotonic() < notice[1]: hint(grid, anchor, attr, notice[0])
         elif hint_on: hint(grid, anchor, attr)
+        if bgfx != "cava":
+            CAVA.stop()  # no-op unless it was running
         if bgfx not in ("none", "dvd"):
             backdrop.paint(grid, rect, time.monotonic(), fg_rgb(color, bg), scr.bg or (0, 0, 0), vivid, effect)
         scr.draw(grid)
@@ -2145,6 +2492,10 @@ def completion_options():
         (["-o", "--countdown-only"], "countdown only", None), (["-T", "--use-t"], "countdown as T-HH:MM:SS", None),
         (["--simple"], "no labels or hints", None), (["--noinput"], "ignore the keyboard", None),
         (["--mono"], "fixed-width hour digits", None),
+        (["--cava"], "cava's bars: bars=, gap=, dir=, sens=, smooth=, fx=, color=, peaks=",
+         ["bars=auto", "gap=0", "gap=1", "gap=2", "dir=up", "dir=down", "dir=center", "sens=auto", "smooth=50"]
+         + [f"fx={f}" for f in CAVA_FX[1:]] + ["color=", "peaks=on"]),
+        (["--fps"], "most frames a second", ["10", "30", "60", "120", "144", "240"]),
         (["--print"], "print once and exit", None), (["--watch"], "print every second", None),
         (["--completions"], "print a shell completion script", ["bash", "zsh", "fish"]),
         (["-l"], "list colors", None), (["-h", "--help"], "help", None), (["-v", "--version"], "version", None),
@@ -2208,6 +2559,7 @@ def cli():
     picked = False  # True for -c, "random" for -r, "theme" for a --theme's color
     theme, given = None, set()  # --theme, and which of its settings the command line gave too
     useterm = False  # --useterm: the terminal's own text color and background
+    fps = FPS  # --fps: the most frames a second
     while args:
         a = args.pop(0)
         given.add({"-r": "color", "-c": "color", "--bg": "bg", "-s": "style", "--style": "style", "-e": "effect",
@@ -2223,6 +2575,15 @@ def cli():
                 sys.exit("tclock: --completions takes bash, zsh or fish")
             sys.stdout.write(script); sys.exit()
         elif a == "--useterm": useterm = True
+        elif a == "--cava":
+            cava = parse_cava(args.pop(0)) if args else "tclock: --cava takes settings, e.g. bars=40,dir=center"
+            if isinstance(cava, str):
+                sys.exit(cava)
+            CAVA.settings = cava
+        elif a == "--fps":
+            if not args or not args[0].isdigit() or int(args[0]) < 1:
+                sys.exit("tclock: --fps takes a number of frames a second, 1 or more")
+            fps = int(args.pop(0))
         elif a == "-c":
             had = bool(args)
             color, picked = parse_color(args.pop(0)) if args else None, True
@@ -2278,6 +2639,8 @@ def cli():
             bgfx = args.pop(0).lower() if args else ""
             if bgfx not in BG_EFFECTS:
                 sys.exit(f"tclock: --bg-effect takes {', '.join(BG_EFFECTS)}")
+            if bgfx == "cava" and not Cava.installed():
+                sys.exit("tclock: -B cava needs cava, the audio visualizer, installed (it isn't on your PATH)")
         elif a in ("-f", "--format"):
             fmt = args.pop(0).lower() if args else ""
             if fmt not in ("hh:mm:ss", "hh:mm", "hms", "hm"):
@@ -2292,6 +2655,7 @@ def cli():
         elif a in ("-h", "--help"): print(__doc__); sys.exit()
         else: target = a
     anchor = ANCHOR_ALIASES.get(anchor, anchor)
+    CAVA.fps = fps
     if h12 is None:  # no -12 or -24: as the system shows the time
         h12 = system_12h()
     if theme:  # the theme fills in what the command line didn't give
@@ -2336,11 +2700,13 @@ def cli():
     try:
         with Screen(interactive=not noinput) as scr:  # with --noinput, Ctrl-Z still suspends
             copied = main(scr, spec, color, h12, position, simple, prefix, style, size, noinput, mono,
-                          secs, blink, bg, only, effect, bgfx, align, vivid, target, theme, useterm)
+                          secs, blink, bg, only, effect, bgfx, align, vivid, target, theme, useterm, fps)
         if copied:  # y: also in the scrollback, for terminals without clipboard access
             print(copied)
     except KeyboardInterrupt:  # Ctrl-C: the only way out with --noinput
         pass
+    finally:
+        CAVA.stop()
 
 
 if __name__ == "__main__":
