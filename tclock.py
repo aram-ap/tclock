@@ -32,9 +32,10 @@ TARGET  11:30am, 17:00, +90m, +1h30m, +2d, -01:30:00 (none: just the clock)
   -l, --styles        list colors / list styles
   -h, -v              help / version
 
-Keys: press ? while running.  More: man tclock, or the README.
+Keys: press ? while running (y copies the command for what's on screen).
+More: man tclock, or the README.
 """
-import colorsys, functools, math, os, random, re, select, signal, sys, termios, time, tty
+import base64, colorsys, functools, math, os, random, re, select, shlex, signal, sys, termios, time, tty
 from datetime import datetime, timedelta
 
 DIGITS = {
@@ -677,7 +678,7 @@ NUMPAD = {  # keys 1-9 pick an anchor, laid out like a numeric keypad
 ARROWS = {"UP": (-1, 0), "DOWN": (1, 0), "LEFT": (0, -1), "RIGHT": (0, 1)}
 # text attributes: flags in the low 8 bits, then a has-color bit, then the
 # color as 24-bit RGB above it
-BOLD, DIM, BLINK, TEXT = 1, 2, 4, 8  # TEXT: interface text, not digits
+BOLD, DIM, BLINK, TEXT, UNDER = 1, 2, 4, 8, 16  # TEXT: interface text, not digits; UNDER: underlined
 HAS_FG = 1 << 8
 
 
@@ -1067,6 +1068,7 @@ class Screen:
         if attr & BOLD: codes.append("1")
         if attr & DIM: codes.append("2")
         if attr & BLINK: codes.append("5")
+        if attr & UNDER: codes.append("4")
         return f"\x1b[{';'.join(codes)}m"
 
     def draw(self, grid):
@@ -1128,12 +1130,12 @@ HELP = [
     ("c", "cycle color"),
     ("r", "random color"),
     ("C / R", "next / random background"),
-    ("i", "invert: swap the digit and background colors"),
+    ("i", "swap the digit and background colors: on / off"),
     ("t", "toggle 12h / 24h"),
-    ("T", "toggle the T- before the countdown"),
-    ("o / O", "show / hide the clock / the countdown"),
+    ("T", "T- before the countdown: on / off"),
+    ("o / O", "clock: on / off · countdown: on / off"),
     ("f", "toggle hh:mm:ss / hh:mm"),
-    ("b", "toggle blinking seconds colon"),
+    ("b", "blinking seconds colon: on / off"),
     ("s / S", "next / previous digit style"),
     ("e", "color effect: none / gradient / rainbow"),
     ("B", "next background effect"),
@@ -1144,6 +1146,7 @@ HELP = [
     ("", "4 5 6 = middle left / center / right"),
     ("", "1 2 3 = bottom left / center / right"),
     ("arrows", "move one step"),
+    ("y", "copy the command for this display"),
     ("?", "show / hide this help"),
 ]
 
@@ -1168,9 +1171,48 @@ def settings(style, size, shown, color, bg, effect, h12, secs, blink, anchor,
             ("clock", onoff(clock)), ("countdown", onoff(countdown) + (" (T-)" if countdown and prefix else ""))]
 
 
-def help_lines(attr, current=()):
+def command_line(target=None, h12=False, secs=True, blink=False, color="cyan", bg=None, effect="none",
+                 bgfx="none", vivid=VIVID, style="block", size=1, anchor=(1, 1), align="center",
+                 only=False, nocount=False, prefix=False, simple=False, mono=False):
+    """The tclock command that starts with the display as it is now: only the
+    options that differ from the defaults, quoted for the shell."""
+    opts = []
+    add = lambda cond, *words: opts.extend(words) if cond else None
+    add(h12, "-12")
+    add(not secs, "-f", "hh:mm")
+    add(blink, "-b")
+    add(color != "cyan", "-c", color_name(color))
+    add(bool(bg), "--bg", color_name(bg) if bg else "")
+    add(effect != "none", "-e", effect)
+    add(bgfx != "none", "-B", bgfx)
+    add(vivid != VIVID, "-V", str(vivid))
+    add(style != "block", "-s", style)
+    add(size != 1 and style not in FIXED, "-z", str(size))
+    add(anchor != (1, 1), "-a", next(k for k, v in ANCHORS.items() if v == anchor))
+    add(align != "center", "-A", align)
+    counting = bool(target) and not nocount  # O hid the countdown: the same as no target
+    add(only and counting, "-o")
+    add(prefix and counting, "-T")
+    add(simple, "--simple")
+    add(mono, "--mono")
+    add(counting, target or "")
+    return " ".join(["tclock"] + [shlex.quote(o) for o in opts])
+
+
+def wrap_words(text, width):
+    """text broken into lines of at most width characters, at spaces."""
+    lines = [""]
+    for word in text.split(" "):
+        if lines[-1] and len(lines[-1]) + 1 + len(word) > width:
+            lines.append("")
+        lines[-1] += (" " if lines[-1] else "") + word
+    return lines
+
+
+def help_lines(attr, current=(), command=""):
     """The key list, then a bar with the current settings (current: (name,
-    value) pairs), wrapped to the width of the key list."""
+    value) pairs) and the command that starts tclock this way, wrapped to the
+    width of the key list."""
     kw = max(len(k) for k, _ in HELP)
     rows = [(f"{k:<{kw}}  {d}") for k, d in HELP]
     bw = max(len(r) for r in rows)
@@ -1185,13 +1227,49 @@ def help_lines(attr, current=()):
                 bar.append("")
             bar[-1] += (" · " if bar[-1] else "") + item
         lines += [(b.ljust(bw), attr | TEXT | DIM) for b in bar]
+    if command:
+        lines += [("", 0)] + [(c.ljust(bw), attr | TEXT) for c in wrap_words(command, bw)]
+        lines += [("(y copies it)".ljust(bw), attr | TEXT | DIM)]
     return lines
 
 
-def hint(grid, anchor, attr):
-    """The '? help' reminder: bottom-left, or top-left if the clock is at the bottom."""
+def help_marks(inverted, h12, prefix, clock, counting, secs, blink, effect, anchor):
+    """The options now in effect in the help's descriptions, to draw bold and
+    underlined: HELP row -> [(word, which occurrence of it in the row)]."""
+    onoff = lambda on, k=0: ("on" if on else "off", k)
+    marks = {"i": [onoff(inverted)], "t": [("12h" if h12 else "24h", 0)], "T": [onoff(prefix)],
+             "o / O": [onoff(clock), onoff(counting, 1)], "f": [("hh:mm:ss" if secs else "hh:mm", 0)],
+             "b": [onoff(blink)], "e": [(effect, 0)]}
+    rows = {i: marks[k] for i, (k, _) in enumerate(HELP) if k in marks}
+    first = next(i for i, (k, _) in enumerate(HELP) if k == "1-9") + 1  # the numpad rows below 1-9
+    rows[first + anchor[0]] = [(("top", "middle", "bottom")[anchor[0]], 0),
+                               (("left", "center", "right")[anchor[1]], 0)]
+    return rows
+
+
+def draw_marks(grid, top, left, marks):
+    """Make the words in marks (from help_marks) bold and underlined in the help
+    placed with its top-left corner at (top, left)."""
+    kw = max(len(k) for k, _ in HELP)
+    start = kw + 2  # where the descriptions begin
+    for i, words in marks.items():
+        desc, y = HELP[i][1], top + 2 + i
+        spans = [(m.group().rstrip(":"), m.start()) for m in re.finditer(r"[^\s/·]+", desc)]  # "colon:" -> colon
+        for word, nth in words:
+            at = [s for w, s in spans if w == word]
+            if nth < len(at) and 0 <= y < len(grid):
+                for j in range(len(word)):
+                    x = left + start + at[nth] + j
+                    if 0 <= x < len(grid[0]):
+                        ch, a = grid[y][x]
+                        grid[y][x] = (ch, a | BOLD | UNDER)
+
+
+def hint(grid, anchor, attr, text="? help"):
+    """The '? help' reminder (or another short note): bottom-left, or top-left
+    if the clock is at the bottom."""
     row = grid[0] if anchor[0] == 2 else grid[-1]
-    for j, ch in enumerate("? help"[: len(grid[0]) - 1]):
+    for j, ch in enumerate(text[: len(grid[0]) - 1]):
         row[j] = (ch, attr | TEXT | DIM)
 
 
@@ -1525,7 +1603,9 @@ def fmt_clock(now, h12, secs=True):
 
 def main(scr, spec, color, h12, anchor, simple=False, prefix=False, style="block", size=1,
          noinput=False, mono=False, secs=True, blink=False, bg=None, only=False, effect="none",
-         bgfx="none", align="center", vivid=VIVID):
+         bgfx="none", align="center", vivid=VIVID, target=None):
+    """Run the clock until q. Returns the command copied with y, if any, to be
+    printed once the screen is back to normal."""
     scr.bg = bg_rgb(bg) if bg else None
     # c / r pick any color but the background's own
     shown_colors = allowed(bg) if bg else COLORS
@@ -1539,6 +1619,7 @@ def main(scr, spec, color, h12, anchor, simple=False, prefix=False, style="block
     nocount = False  # O hides the countdown (o hides the clock: only)
     backdrop = Backdrop(bgfx)
     own_color = color  # dvd recolors the clock at every bounce; this is the color to go back to
+    copied, notice = None, ("", 0)  # y: the command copied, and a note about it until a time
     inverted = None  # after i: ((color, bg) before, (color, bg) after), so a second i restores exactly
     while True:
         keys = scr.keys(0.1)  # also paces the loop
@@ -1551,8 +1632,14 @@ def main(scr, spec, color, h12, anchor, simple=False, prefix=False, style="block
         fits = lambda ls: max(len(l[0]) for l in ls) <= w - 2 and len(ls) <= h
         for k in keys:
             if k == "ESC" and show_help: show_help = False
-            elif k in ("q", "ESC"): return
+            elif k in ("q", "ESC"): return copied
             if k == "?": show_help = not show_help
+            if k == "y":  # copy the command for this display (OSC 52: the terminal's clipboard)
+                copied = command_line(target, h12, secs, blink, own_color if bgfx == "dvd" else color, bg,
+                                      effect, bgfx, vivid, style, size, anchor, align, only, nocount,
+                                      prefix, simple, mono)
+                scr.write("\x1b]52;c;" + base64.b64encode(copied.encode()).decode() + "\x07")
+                notice = ("copied: " + copied, time.monotonic() + 3)
             # c / r work through the named colors (from a custom color, c starts at the first)
             if k == "c":
                 after = COLORS[COLORS.index(color) + 1:] if color in COLORS else []
@@ -1615,7 +1702,13 @@ def main(scr, spec, color, h12, anchor, simple=False, prefix=False, style="block
         if show_help:
             current = settings(style, size, shown, color, bg, effect, h12, secs, blink, anchor,
                                not only, bool(spec) and not nocount, prefix, bgfx, align, vivid)
-            place(grid, help_lines(attr, current), (1, 1))
+            command = command_line(target, h12, secs, blink, own_color if bgfx == "dvd" else color, bg,
+                                   effect, bgfx, vivid, style, size, anchor, align, only, nocount,
+                                   prefix, simple, mono)
+            top, left, _, _ = place(grid, help_lines(attr, current, command), (1, 1))
+            draw_marks(grid, top, left, help_marks(inverted is not None, h12, prefix, not only,
+                                                   bool(spec) and not nocount, secs, blink, effect, anchor))
+            if time.monotonic() < notice[1]: hint(grid, (0, 0), attr, notice[0])
             scr.draw(grid)
             continue
         # the largest size up to the chosen one that fits; then drop the T- prefix
@@ -1631,7 +1724,8 @@ def main(scr, spec, color, h12, anchor, simple=False, prefix=False, style="block
         place(grid, lines, anchor, rect[:2], align)
         if effect != "none":
             effect_colors(grid, effect, scr.bg, time.monotonic(), vivid)
-        if hint_on: hint(grid, anchor, attr)
+        if time.monotonic() < notice[1]: hint(grid, anchor, attr, notice[0])
+        elif hint_on: hint(grid, anchor, attr)
         if bgfx not in ("none", "dvd"):
             backdrop.paint(grid, rect, time.monotonic(), fg_rgb(color, bg), scr.bg or (0, 0, 0), vivid)
         scr.draw(grid)
@@ -1895,8 +1989,10 @@ def cli():
         sys.exit("tclock: needs a terminal")
     try:
         with Screen() as scr:
-            main(scr, spec, color, h12, position, simple, prefix, style, size, noinput, mono,
-                 secs, blink, bg, only, effect, bgfx, align, vivid)
+            copied = main(scr, spec, color, h12, position, simple, prefix, style, size, noinput, mono,
+                          secs, blink, bg, only, effect, bgfx, align, vivid, target)
+        if copied:  # y: also in the scrollback, for terminals without clipboard access
+            print(copied)
     except KeyboardInterrupt:  # Ctrl-C: the only way out with --noinput
         pass
 

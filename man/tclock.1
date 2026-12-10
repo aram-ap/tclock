@@ -283,7 +283,17 @@ None of these work with
 .BR \-\-noinput .
 .TP
 .B ?
-Show or hide a list of all the keys, with a bar showing the current style, size, colors, effects, format, blink setting and position. For the first 5 seconds after startup a dim "? help" reminder is shown in the bottom-left corner (top-left when the display is anchored at the bottom).
+Show or hide a list of all the keys, with the option now in effect in each toggle in bold and underlined, and a bar showing the current style, size, colors, effects, format, blink setting and position. For the first 5 seconds after startup a dim "? help" reminder is shown in the bottom-left corner (top-left when the display is anchored at the bottom).
+.TP
+.B y
+Copy the
+.B tclock
+command that starts the display just as it is now (only the options that
+differ from the defaults) to the clipboard, using the OSC 52 escape sequence.
+The command is also shown at the bottom of the
+.B ?
+screen, and printed when tclock quits, for terminals that don't allow
+clipboard access.
 .TP
 .B q
 Quit (Esc also works).
