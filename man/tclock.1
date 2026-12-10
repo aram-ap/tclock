@@ -3,13 +3,13 @@
 tclock \- terminal clock with an optional countdown to a target time
 .SH SYNOPSIS
 .B tclock
-[\fB\-12\fR|\fB\-24\fR] [\fB\-f\fR \fIFORMAT\fR] [\fB\-b\fR] [\fB\-c\fR \fICOLOR\fR|\fB\-r\fR] [\fB\-\-bg\fR \fICOLOR\fR] [\fB\-e\fR \fIEFFECT\fR] [\fB\-B\fR \fIEFFECT\fR] [\fB\-V\fR \fIN\fR] [\fB\-s\fR \fISTYLE\fR] [\fB\-z\fR \fISIZE\fR] [\fB\-a\fR \fIANCHOR\fR] [\fB\-\-halign\fR \fIH\fR] [\fB\-\-valign\fR \fIV\fR] [\fB\-A\fR \fIALIGN\fR] [\fB\-o\fR] [\fB\-\-simple\fR] [\fB\-\-noinput\fR] [\fB\-\-mono\fR] [\fB\-T\fR] [\fITARGET\fR]
+[\fB\-12\fR|\fB\-24\fR] [\fB\-f\fR \fIFORMAT\fR] [\fB\-b\fR] [\fB\-c\fR \fICOLOR\fR|\fB\-r\fR] [\fB\-\-bg\fR \fICOLOR\fR] [\fB\-\-theme\fR \fINAME\fR] [\fB\-\-useterm\fR] [\fB\-e\fR \fIEFFECT\fR] [\fB\-B\fR \fIEFFECT\fR] [\fB\-V\fR \fIN\fR] [\fB\-s\fR \fISTYLE\fR] [\fB\-z\fR \fISIZE\fR] [\fB\-a\fR \fIANCHOR\fR] [\fB\-\-halign\fR \fIH\fR] [\fB\-\-valign\fR \fIV\fR] [\fB\-A\fR \fIALIGN\fR] [\fB\-o\fR] [\fB\-\-simple\fR] [\fB\-\-noinput\fR] [\fB\-\-mono\fR] [\fB\-T\fR] [\fITARGET\fR]
 .br
 .B tclock
 \fB\-\-print\fR | \fB\-\-watch\fR [\fB\-12\fR|\fB\-24\fR] [\fB\-f\fR \fIFORMAT\fR] [\fB\-o\fR] [\fB\-\-simple\fR] [\fB\-T\fR] [\fB\-s\fR \fISTYLE\fR [\fB\-z\fR \fISIZE\fR] [\fB\-c\fR \fICOLOR\fR|\fB\-r\fR] [\fB\-\-bg\fR \fICOLOR\fR] [\fB\-e\fR \fIEFFECT\fR] [\fB\-A\fR \fIALIGN\fR]] [\fITARGET\fR]
 .br
 .B tclock
-\fB\-l\fR | \fB\-\-styles\fR | \fB\-h\fR | \fB\-v\fR
+\fB\-l\fR | \fB\-\-styles\fR | \fB\-\-themes\fR | \fB\-h\fR | \fB\-v\fR
 .SH DESCRIPTION
 .B tclock
 displays the current time in large block digits, in the style of
@@ -95,6 +95,33 @@ or
 .BR "rgb(255, 136, 0)" .
 See
 .BR COLORS .
+.TP
+.BI \-\-theme " NAME"
+Use a color theme: the digit color and background of a popular color scheme,
+and for some themes a digit style, a color effect, a background effect or a
+vividness too. Any of
+.BR \-c ,
+.BR \-r ,
+.BR \-\-bg ,
+.BR \-s ,
+.BR \-e ,
+.B \-B
+and
+.B \-V
+given as well replaces that part of the theme. A theme never sets the size,
+format, position, alignment,
+.BR \-T ,
+or which of the clock and countdown show. Names can be typed in any case,
+with spaces or underscores for the dashes. The themes:
+dracula, nord, gruvbox, solarized\-dark, solarized\-light, catppuccin, catppuccin\-latte, tokyo\-night, one\-dark, monokai, rose\-pine, rose\-pine\-dawn, everforest, kanagawa, synthwave, matrix, inferno, deep\-space, amber, arcade, screensaver.
+.TP
+.B \-\-useterm
+Use the terminal's own text color (asked of the terminal with OSC 10) and
+background, also in place of a theme's; the theme's style and effects stay.
+.B \-c
+and
+.B \-\-bg
+still apply.
 .TP
 .BI \-e ", " \-\-effect " EFFECT"
 Add a color effect to the digits:
@@ -273,6 +300,9 @@ List the available color names and exit.
 .B \-\-styles
 List the available digit styles and exit.
 .TP
+.B \-\-themes
+List the available themes and exit.
+.TP
 .B \-h, \-\-help
 Print usage and exit.
 .TP
@@ -320,6 +350,14 @@ the first back. Because Ctrl\-Z is the undo key, it does not suspend tclock,
 except with
 .BR \-\-noinput ,
 where the keys do nothing.
+.TP
+.BR h " / " H
+Switch to the next or previous theme (see
+.BR \-\-theme ).
+The whole theme is set: colors, style and effects, or with
+.B \-\-useterm
+only its style and effects. The theme's name shows at the bottom of the
+screen for a moment (at the top when the display is anchored at the bottom).
 .TP
 .B C
 Step to the next background color. The cycle starts with none (the
@@ -407,7 +445,9 @@ bl  bottom-left   bc  bottom               br  bottom-right
 .fi
 .PP
 The same grid is on the number keys while running (7 8 9 / 4 5 6 / 1 2 3),
-and the arrow keys move one step across it.
+and the arrow keys move one step across it. The mouse wheel does nothing:
+tclock reads mouse reports so that terminals don't send the wheel as arrow
+keys. Select text with Shift and the mouse.
 Top and bottom anchors reach the top and bottom rows of the terminal; left
 and right anchors keep one column of margin from the side. With a bottom
 anchor, the "? help" reminder moves to the top-left corner.

@@ -28,6 +28,12 @@ Eight animated backgrounds, from gradients to falling code and fire
 
 Color effects on the digits (`-e`, see [Effects](#effects)).
 
+![Every tclock theme](themes/images/all.svg)
+
+21 themes from popular color schemes, like Dracula, Nord, Catppuccin and
+Tokyo Night, some with their own style and effects (`--theme`, see
+[Themes](#themes)).
+
 ## Install
 
 Requires Python 3 (standard library only) on macOS or Linux, and a terminal
@@ -136,6 +142,8 @@ tclock -l | --styles | -h | -v
 | `-c COLOR` | digit color: a name (default `cyan`), `#rrggbb`, `#rgb` or `rgb(r, g, b)`. See [Colors](#colors) |
 | `-r`       | start with a random color (a later `-c` overrides it) |
 | `--bg COLOR` | fill the screen with a background color, in the same forms as `-c`. See [Backgrounds](#backgrounds) |
+| `--theme NAME` | a color theme: the colors of a popular color scheme, and for some a digit style and effects. Any of `-c`, `-r`, `--bg`, `-s`, `-e`, `-B` and `-V` given too replaces that part of it. See [Themes](#themes) |
+| `--useterm` | use the terminal's own text color and background, also over a theme's (its style and effects stay). `-c` and `--bg` still apply |
 | `-e EFFECT`, `--effect EFFECT` | color effect: `none` (the default), `gradient` or `rainbow`. See [Effects](#effects) |
 | `-B EFFECT`, `--bg-effect EFFECT` | background effect: `none` (the default), `gradient`, `flow`, `rainbow`, `matrix`, `tubes`, `stars`, `fire` or `dvd`. See [Background effects](#background-effects) |
 | `-V N`, `--vivid N` | how much color the effects use, from 0 to 100 (default 50). Above 50, the effects may also trade some contrast for color, down to 2:1. See [Background effects](#background-effects) |
@@ -154,10 +162,11 @@ tclock -l | --styles | -h | -v
 | `--watch` | like `--print`, but a new line every second (every minute with `-f hh:mm`) until Ctrl-C. With `-s`, the digits are redrawn in place on a terminal, and separated by a blank line when piped |
 | `-l`       | list color names and exit                       |
 | `--styles` | list digit styles and exit                      |
+| `--themes` | list themes and exit                            |
 | `-h`       | show help                                       |
 | `-v`       | show version                                    |
 
-Keys while running: `?` shows all the keys, with the current choice of each toggle in bold and underlined (`12h` / **24h**), a bar with the current settings and the `tclock` command that starts it just this way (a "? help" reminder shows for the first 5 seconds), `q` (or Esc) quits, `c` cycles colors, `r` picks a random color, Ctrl-Z undoes the last change to the settings and Ctrl-Y redoes it (any change, as far back as 200; handy after a Ctrl-R you liked: Ctrl-R again, then Ctrl-Z to get it back). Because Ctrl-Z is the undo key, it doesn't suspend tclock, except with `--noinput`. Ctrl-R randomizes the look (style, colors, effects and vividness, always with readable digits; the size, position, alignment, format, 12h/24h, `T-` and what's shown stay), `C` steps through background colors (starting with none) and `R` picks a random one, `i` inverts the colors (swaps the digit and background colors; pressed again, it puts them back), `t` toggles 12h/24h, `T` toggles the `T-` before the countdown, `o` and `O` show or hide the clock and the countdown (one of them always stays), `f` toggles `hh:mm:ss`/`hh:mm`, `b` toggles the blinking seconds colon, `s` and `S` step to the next and previous digit style, `e` cycles the color effects, `B` cycles the background effects, `{` and `}` make the effects less or more vivid, `+` and `-` make the digits bigger or smaller (`=` and `_` work too), `1`-`9` move the display (laid out like a numpad), and the arrow keys move it one step at a time.
+Keys while running: `?` shows all the keys, with the current choice of each toggle in bold and underlined (`12h` / **24h**), a bar with the current settings and the `tclock` command that starts it just this way (a "? help" reminder shows for the first 5 seconds), `q` (or Esc) quits, `c` cycles colors, `r` picks a random color, Ctrl-Z undoes the last change to the settings and Ctrl-Y redoes it (any change, as far back as 200; handy after a Ctrl-R you liked: Ctrl-R again, then Ctrl-Z to get it back). Because Ctrl-Z is the undo key, it doesn't suspend tclock, except with `--noinput`. Ctrl-R randomizes the look (style, colors, effects and vividness, always with readable digits; the size, position, alignment, format, 12h/24h, `T-` and what's shown stay), `C` steps through background colors (starting with none) and `R` picks a random one, `i` inverts the colors (swaps the digit and background colors; pressed again, it puts them back), `t` toggles 12h/24h, `T` toggles the `T-` before the countdown, `o` and `O` show or hide the clock and the countdown (one of them always stays), `f` toggles `hh:mm:ss`/`hh:mm`, `b` toggles the blinking seconds colon, `s` and `S` step to the next and previous digit style, `e` cycles the color effects, `B` cycles the background effects, `h` and `H` switch to the next and previous theme (its name shows at the bottom for a moment), `{` and `}` make the effects less or more vivid, `+` and `-` make the digits bigger or smaller (`=` and `_` work too), `1`-`9` move the display (laid out like a numpad), and the arrow keys move it one step at a time. Scrolling the mouse wheel does nothing (most terminals would otherwise send it as arrow keys and move the clock); select text with Shift-drag.
 
 To keep a look you've set up with the keys, press `y`: it copies the command for what's on screen (for example `tclock -12 -c pink -B flow -s hash -z 2 -a tr +2h`) to the clipboard, and prints it again when you quit, in case your terminal doesn't allow clipboard access. Only the options that differ from the defaults are included.
 
@@ -524,6 +533,34 @@ softened wherever the digits would drop below 3:1 contrast. The colored effects
 assume a dark terminal unless you give `--bg`, and look best on a 24-bit color
 terminal. `--print` and `--watch` ignore `-B`.
 
+### Themes
+
+`--theme NAME` sets the colors of a popular color scheme in one go, and for
+some themes a digit style and background or color effects too.
+`tclock --themes` lists them, and [themes/README.md](themes/README.md) shows
+each one with what it sets.
+
+```sh
+tclock --theme dracula
+tclock --theme matrix 5pm           # green over falling code, counting down to 5pm
+tclock --theme nord -s dots         # nord with dot digits instead of its own style
+tclock --theme kanagawa --useterm   # kanagawa's effects in your terminal's colors
+```
+
+Anything on the command line wins over the theme (`-c`, `-r`, `--bg`, `-s`,
+`-e`, `-B`, `-V`). `--useterm` keeps the terminal's own text color and
+background in place of the theme's. Themes never change the size, the format,
+the position or alignment, `-T`, or what's shown. The `y` key and the command
+in the `?` help name the theme, and then only what differs from it.
+
+While tclock runs, `h` and `H` switch to the next and previous theme, and the
+new theme's name shows at the bottom of the screen for a moment (at the top
+when the clock sits at the bottom). A switch sets the whole theme: colors,
+style and effects, or with `--useterm` only its style and effects. Ctrl-Z
+goes back to the look before it.
+
+The themes: `dracula`, `nord`, `gruvbox`, `solarized-dark`, `solarized-light`, `catppuccin`, `catppuccin-latte`, `tokyo-night`, `one-dark`, `monokai`, `rose-pine`, `rose-pine-dawn`, `everforest`, `kanagawa`, `synthwave`, `matrix`, `inferno`, `deep-space`, `amber`, `arcade`, `screensaver`.
+
 ### Backgrounds
 
 `--bg COLOR` fills the whole screen with one of the same colors. The digits
@@ -555,6 +592,7 @@ terminal's dim attribute.
 ## Documentation
 
 The images in this README are generated from tclock itself:
-`python3 docs/gen_demo.py` and `python3 docs/gen_gallery.py`.
+`python3 docs/gen_demo.py`, `python3 docs/gen_gallery.py` and
+`python3 docs/gen_themes.py` (the theme images and themes/README.md).
 
 `man tclock` after installing, or `man -l man/tclock.1` from the repo.

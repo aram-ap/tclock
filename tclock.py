@@ -12,6 +12,10 @@ TARGET  11:30am, 17:00, +90m, +1h30m, +2d, -01:30:00 (none: just the clock)
   -c COLOR            digit color: a name (-l lists them), #rrggbb or rgb(r,g,b)
   -r                  random digit color
   --bg COLOR          background color
+  --theme T           a color theme, some with a style and effects (--themes
+                      lists them); other options override its settings
+  --useterm           the terminal's own text color and background (over a
+                      theme's; -c and --bg still apply)
   -e, --effect E      color effect: gradient, rainbow
   -B, --bg-effect E   background effect: gradient, flow, rainbow, matrix,
                       tubes, stars, fire, dvd
@@ -29,7 +33,7 @@ TARGET  11:30am, 17:00, +90m, +1h30m, +2d, -01:30:00 (none: just the clock)
   --mono              fixed-width hour digits
   --print             print once and exit (big digits with -s)
   --watch             print every second until Ctrl-C
-  -l, --styles        list colors / list styles
+  -l, --styles        list colors / list styles (--themes: list themes)
   -h, -v              help / version
 
 Keys: press ? while running (y copies the command for what's on screen,
@@ -863,6 +867,53 @@ def text_on(b):
 HINT_SECONDS = 5  # the "? help" reminder disappears after this long
 COLORS = list(X256)
 
+# --theme: a digit color and background from a popular color scheme, and for some
+# a style and effects too. Any option given on the command line wins over the
+# theme's. Themes never set the size, format, position, alignment or countdown.
+THEMES = {
+    "dracula":          dict(color="#bd93f9", bg="#282a36"),
+    "nord":             dict(color="#88c0d0", bg="#2e3440", style="smooth", bgfx="gradient"),
+    "gruvbox":          dict(color="#fe8019", bg="#282828", effect="gradient"),
+    "solarized-dark":   dict(color="#268bd2", bg="#002b36"),
+    "solarized-light":  dict(color="#268bd2", bg="#fdf6e3"),
+    "catppuccin":       dict(color="#cba6f7", bg="#1e1e2e", effect="rainbow", vivid=30),
+    "catppuccin-latte": dict(color="#8839ef", bg="#eff1f5", effect="rainbow", vivid=30),
+    "tokyo-night":      dict(color="#7aa2f7", bg="#1a1b26"),
+    "one-dark":         dict(color="#61afef", bg="#282c34"),
+    "monokai":          dict(color="#f92672", bg="#272822", style="outline"),
+    "rose-pine":        dict(color="#ebbcba", bg="#191724", effect="gradient"),
+    "rose-pine-dawn":   dict(color="#907aa9", bg="#faf4ed"),
+    "everforest":       dict(color="#a7c080", bg="#2d353b", style="smooth"),
+    "kanagawa":         dict(color="#7e9cd8", bg="#1f1f28", bgfx="flow"),
+    "synthwave":        dict(color="#ff7edb", bg="#262335", style="double", bgfx="gradient"),
+    "matrix":           dict(color="#00ff41", bg="#0d0208", bgfx="matrix"),
+    "inferno":          dict(color="#ffb000", bg="#140700", effect="gradient", bgfx="fire"),
+    "deep-space":       dict(color="#dfe6ff", bg="#05070f", style="outline", bgfx="stars"),
+    "amber":            dict(color="#ffb000", bg="#1a1000", style="crt"),
+    "arcade":           dict(color="#00e5ff", bg="#120024", style="seg", bgfx="tubes"),
+    "screensaver":      dict(color="white", bg="black", style="lcd", bgfx="dvd"),
+}
+THEME_ALIASES = {"tokyonight": "tokyo-night", "onedark": "one-dark", "rosepine": "rose-pine",
+                 "rosepine-dawn": "rose-pine-dawn", "catppuccin-mocha": "catppuccin",
+                 "gruvbox-dark": "gruvbox", "solarized": "solarized-dark",
+                 "synthwave-84": "synthwave", "synthwave84": "synthwave"}
+
+
+def find_theme(name):
+    """The theme's name for name, as typed (any case, spaces or underscores for
+    dashes, Rosé or Rose), or None."""
+    n = re.sub(r"[\s_]+", "-", name.strip().lower()).replace("é", "e").replace("'", "")
+    n = THEME_ALIASES.get(n, n)
+    return n if n in THEMES else None
+
+
+def theme_look(name):
+    """A theme's settings with their defaults filled in: color, bg (parsed),
+    style, effect, bgfx and vivid."""
+    th = THEMES[name]
+    return dict(color=parse_color(th["color"]), bg=parse_color(th["bg"]), style=th.get("style", "block"),
+                effect=th.get("effect", "none"), bgfx=th.get("bgfx", "none"), vivid=th.get("vivid", VIVID))
+
 
 def parse_target(s):
     s = s.strip().lower()
@@ -948,14 +999,14 @@ class Screen:
     every row that changed is rewritten whole, from the first column.
     """
 
-    def __init__(self, keys_for_undo=False):
+    def __init__(self, interactive=False):
         self.fd = sys.stdin.fileno()
         self.prev, self.shape = [], None
         self.bg = None  # background RGB, or None for the terminal's own
         self.truecolor = os.environ.get("COLORTERM", "").lower() in ("truecolor", "24bit")
         self.colors = self._colors()
         self.codes = {}  # sgr() results
-        self.keys_for_undo = keys_for_undo  # Ctrl-Z and Ctrl-Y as keys, not suspend
+        self.interactive = interactive  # keys are read: Ctrl-Z and Ctrl-Y are keys, not suspend; the wheel is ignored
 
     @staticmethod
     def _colors():
@@ -972,7 +1023,7 @@ class Screen:
 
     def start(self):
         tty.setcbreak(self.fd)  # keys arrive one at a time, unechoed; Ctrl-C still works
-        if self.keys_for_undo:  # Ctrl-Z undoes and Ctrl-Y redoes: turn off the suspend keys
+        if self.interactive:  # Ctrl-Z undoes and Ctrl-Y redoes: turn off the suspend keys
             attrs = termios.tcgetattr(self.fd)
             off = os.fpathconf(self.fd, "PC_VDISABLE")
             for name in ("VSUSP", "VDSUSP"):  # VDSUSP (Ctrl-Y) exists on BSD and macOS only
@@ -980,10 +1031,15 @@ class Screen:
                     attrs[6][getattr(termios, name)] = bytes([off & 0xFF])
             termios.tcsetattr(self.fd, termios.TCSANOW, attrs)
         self.write("\x1b[?1049h\x1b[?25l")  # alternate screen, hide cursor
+        if self.interactive:
+            # report the mouse (in SGR form): otherwise most terminals turn the
+            # wheel into arrow keys on this screen, and scrolling moves the clock.
+            # The reports are read and dropped; Shift-drag still selects text
+            self.write("\x1b[?1000h\x1b[?1006h")
         self.shape = None  # redraw everything on the next frame
 
     def stop(self):
-        self.write("\x1b[0m\x1b[?25h\x1b[?1049l")
+        self.write("\x1b[?1006l\x1b[?1000l\x1b[0m\x1b[?25h\x1b[?1049l")
         termios.tcsetattr(self.fd, termios.TCSADRAIN, self.saved)
 
     def __enter__(self):
@@ -1019,8 +1075,11 @@ class Screen:
         data = os.read(self.fd, 1024).decode("utf-8", "replace")
         keys, i = [], 0
         while i < len(data):
-            m = re.match(r"\x1b[\[O]([0-9;]*)([A-Za-z~])", data[i:])
-            if m:  # an escape sequence: keep the arrows, drop the rest
+            if data.startswith("\x1b[M", i):  # a mouse report in the old form: 3 bytes follow
+                i += 6
+                continue
+            m = re.match(r"\x1b[\[O](<?[0-9;]*)([A-Za-z~])", data[i:])
+            if m:  # an escape sequence (or an SGR mouse report): keep the arrows, drop the rest
                 arrow = {"A": "UP", "B": "DOWN", "C": "RIGHT", "D": "LEFT"}.get(m[2])
                 if arrow: keys.append(arrow)
                 i += m.end()
@@ -1151,6 +1210,7 @@ HELP = [
     ("s / S", "next / previous digit style"),
     ("e", "color effect: none / gradient / rainbow"),
     ("B", "next background effect"),
+    ("h / H", "next / previous theme"),
     ("{ / }", "less / more vivid effects"),
     ("+ / -", "bigger / smaller"),
     ("1-9", "move, like a numpad:"),
@@ -1173,10 +1233,10 @@ def color_name(c):
 
 
 def settings(style, size, shown, color, bg, effect, h12, secs, blink, anchor,
-             clock=True, countdown=False, prefix=False, bgfx="none", align="center", vivid=VIVID):
+             clock=True, countdown=False, prefix=False, bgfx="none", align="center", vivid=VIVID, theme=None):
     """What the keys have set right now, as (name, value) pairs for the help."""
     onoff = lambda b: "on" if b else "off"
-    return [("style", style), ("size", f"{shown}" + (f" (of {size})" if shown < size else "")),
+    return [("theme", theme or "none"), ("style", style), ("size", f"{shown}" + (f" (of {size})" if shown < size else "")),
             ("color", color_name(color)), ("background", color_name(bg) if bg else "terminal"),
             ("effect", effect), ("bg effect", bgfx), ("vivid", vivid), ("format", ("12h " if h12 else "24h ") + ("hh:mm:ss" if secs else "hh:mm")),
             ("blink", onoff(blink)), ("position", ANCHOR_NAMES[anchor]), ("align", align),
@@ -1185,20 +1245,29 @@ def settings(style, size, shown, color, bg, effect, h12, secs, blink, anchor,
 
 def command_line(target=None, h12=False, secs=True, blink=False, color="cyan", bg=None, effect="none",
                  bgfx="none", vivid=VIVID, style="block", size=1, anchor=(1, 1), align="center",
-                 only=False, nocount=False, prefix=False, simple=False, mono=False):
+                 only=False, nocount=False, prefix=False, simple=False, mono=False, theme=None, useterm=False):
     """The tclock command that starts with the display as it is now: only the
-    options that differ from the defaults, quoted for the shell."""
+    options that differ from the defaults (or from the theme's, when started
+    with one), quoted for the shell. useterm: the terminal's text color, for a
+    start with --useterm."""
     opts = []
     add = lambda cond, *words: opts.extend(words) if cond else None
+    d = dict(color="cyan", bg=None, style="block", effect="none", bgfx="none", vivid=VIVID)
+    if theme and (bg or useterm):  # without --useterm, a theme can't say "the terminal's background"
+        d = theme_look(theme)
+        add(True, "--theme", theme)
+    if useterm:
+        d["color"], d["bg"] = useterm, None
+        add(True, "--useterm")
     add(h12, "-12")
     add(not secs, "-f", "hh:mm")
     add(blink, "-b")
-    add(color != "cyan", "-c", color_name(color))
-    add(bool(bg), "--bg", color_name(bg) if bg else "")
-    add(effect != "none", "-e", effect)
-    add(bgfx != "none", "-B", bgfx)
-    add(vivid != VIVID, "-V", str(vivid))
-    add(style != "block", "-s", style)
+    add(color != d["color"], "-c", color_name(color))
+    add(bg != d["bg"], "--bg", color_name(bg) if bg else "")
+    add(effect != d["effect"], "-e", effect)
+    add(bgfx != d["bgfx"], "-B", bgfx)
+    add(vivid != d["vivid"], "-V", str(vivid))
+    add(style != d["style"], "-s", style)
     add(size != 1 and style not in FIXED, "-z", str(size))
     add(anchor != (1, 1), "-a", next(k for k, v in ANCHORS.items() if v == anchor))
     add(align != "center", "-A", align)
@@ -1627,7 +1696,7 @@ def fmt_clock(now, h12, secs=True):
 
 def main(scr, spec, color, h12, anchor, simple=False, prefix=False, style="block", size=1,
          noinput=False, mono=False, secs=True, blink=False, bg=None, only=False, effect="none",
-         bgfx="none", align="center", vivid=VIVID, target=None):
+         bgfx="none", align="center", vivid=VIVID, target=None, theme=None, useterm=False):
     """Run the clock until q. Returns the command copied with y, if any, to be
     printed once the screen is back to normal."""
     scr.bg = bg_rgb(bg) if bg else None
@@ -1646,7 +1715,7 @@ def main(scr, spec, color, h12, anchor, simple=False, prefix=False, style="block
     copied, notice = None, ("", 0)  # y: the command copied, and a note about it until a time
     # Ctrl-Z / Ctrl-Y: the settings before each change, and the ones undone
     look = lambda: (own_color if bgfx == "dvd" else color, bg, style, size, effect, bgfx, vivid, anchor,
-                    align, h12, secs, blink, prefix, only, nocount, inverted)
+                    align, h12, secs, blink, prefix, only, nocount, inverted, theme)
     undo, redo, last = [], [], None
     inverted = None  # after i: ((color, bg) before, (color, bg) after), so a second i restores exactly
     while True:
@@ -1665,7 +1734,7 @@ def main(scr, spec, color, h12, anchor, simple=False, prefix=False, style="block
                 if src:
                     dst.append(look())
                     (color, bg, style, size, effect, new_fx, vivid, anchor, align, h12, secs, blink,
-                     prefix, only, nocount, inverted) = src.pop()
+                     prefix, only, nocount, inverted, theme) = src.pop()
                     shown, own_color = size, color
                     if new_fx != bgfx: backdrop = Backdrop(new_fx)
                     bgfx = new_fx
@@ -1681,7 +1750,7 @@ def main(scr, spec, color, h12, anchor, simple=False, prefix=False, style="block
             if k == "y":  # copy the command for this display (OSC 52: the terminal's clipboard)
                 copied = command_line(target, h12, secs, blink, own_color if bgfx == "dvd" else color, bg,
                                       effect, bgfx, vivid, style, size, anchor, align, only, nocount,
-                                      prefix, simple, mono)
+                                      prefix, simple, mono, theme, useterm)
                 scr.write("\x1b]52;c;" + base64.b64encode(copied.encode()).decode() + "\x07")
                 notice = ("copied: " + copied, time.monotonic() + 3)
             # c / r work through the named colors (from a custom color, c starts at the first)
@@ -1739,6 +1808,19 @@ def main(scr, spec, color, h12, anchor, simple=False, prefix=False, style="block
                     color = own_color
                 bgfx = BG_EFFECTS[(BG_EFFECTS.index(bgfx) + 1) % len(BG_EFFECTS)]
                 backdrop, scr.shape = Backdrop(bgfx), None  # the whole screen changes: redraw all
+            if k in ("h", "H"):  # the next or previous theme, all of it (with --useterm, its style and effects)
+                names = list(THEMES)
+                i = names.index(theme) if theme in names else (-1 if k == "h" else 0)
+                theme = names[(i + (1 if k == "h" else -1)) % len(names)]
+                th = theme_look(theme)
+                if not useterm:
+                    color, bg = th["color"], th["bg"]
+                style, effect, bgfx, vivid = th["style"], th["effect"], th["bgfx"], th["vivid"]
+                backdrop, own_color, inverted = Backdrop(bgfx), color, None
+                scr.bg, scr.shape = (bg_rgb(bg) if bg else None), None  # every cell changes: redraw all
+                shown_colors = allowed(bg) if bg else COLORS
+                notice = (f"theme: {theme}  ({names.index(theme) + 1}/{len(names)}, h / H for more)",
+                          time.monotonic() + 2.5)
             # step from the size on screen (which may be smaller than asked for),
             # and only grow if the next size fits, so the size asked for is the one seen
             if k in ("+", "=") and style not in FIXED:  # the FIGlet fonts have one size
@@ -1760,10 +1842,10 @@ def main(scr, spec, color, h12, anchor, simple=False, prefix=False, style="block
         grid = [[(" ", 0)] * w for _ in range(h)]
         if show_help:
             current = settings(style, size, shown, color, bg, effect, h12, secs, blink, anchor,
-                               not only, bool(spec) and not nocount, prefix, bgfx, align, vivid)
+                               not only, bool(spec) and not nocount, prefix, bgfx, align, vivid, theme)
             command = command_line(target, h12, secs, blink, own_color if bgfx == "dvd" else color, bg,
                                    effect, bgfx, vivid, style, size, anchor, align, only, nocount,
-                                   prefix, simple, mono)
+                                   prefix, simple, mono, theme, useterm)
             top, left, _, _ = place(grid, help_lines(attr, current, command), (1, 1))
             draw_marks(grid, top, left, help_marks(inverted is not None, h12, prefix, not only,
                                                    bool(spec) and not nocount, secs, blink, effect, anchor))
@@ -1940,6 +2022,35 @@ def print_lines(spec, h12, secs, prefix, simple, only, watch, style=None, size=1
         sys.stderr.close()
 
 
+def terminal_fg():
+    """The terminal's own text color as (r, g, b), asked with OSC 10, or None if
+    it doesn't say. A device-attributes query (which every terminal answers)
+    goes right after, so there's no waiting on terminals that ignore OSC 10,
+    and no reply is left over to be read as keys."""
+    try:
+        fd = os.open("/dev/tty", os.O_RDWR | os.O_NOCTTY)
+    except OSError:
+        return None
+    saved, data = termios.tcgetattr(fd), b""
+    try:
+        tty.setcbreak(fd)
+        os.write(fd, b"\x1b]10;?\x1b\\\x1b[c")
+        end = time.monotonic() + 1
+        while not re.search(rb"\x1b\[\?[0-9;]*c", data) and time.monotonic() < end:
+            if not select.select([fd], [], [], end - time.monotonic())[0]:
+                break
+            data += os.read(fd, 256)
+    except OSError:
+        pass
+    finally:
+        termios.tcsetattr(fd, termios.TCSADRAIN, saved)
+        os.close(fd)
+    m = re.search(rb"\]10;rgb:([0-9a-f]+)/([0-9a-f]+)/([0-9a-f]+)", data, re.I)
+    if not m:
+        return None
+    return tuple(round(int(x, 16) * 255 / (16 ** len(x) - 1)) for x in m.groups())
+
+
 def color_error(opt, given):
     msg = f"tclock: {opt} takes a color name (see -l), #rrggbb, #rgb or rgb(r, g, b)"
     if not given:  # nothing after it: most likely an unquoted # that the shell took as a comment
@@ -1955,14 +2066,24 @@ def cli():
     align, halign, valign, vivid = "center", None, None, VIVID  # -A; --halign / --valign override one axis of -a
     secs, blink, bg, only, effect, bgfx = True, False, None, False, "none", "none"
     output = None  # --print or --watch: plain lines on stdout, no full screen
-    picked = False  # True for -c, "random" for -r
+    picked = False  # True for -c, "random" for -r, "theme" for a --theme's color
+    theme, given = None, set()  # --theme, and which of its settings the command line gave too
+    useterm = False  # --useterm: the terminal's own text color and background
     while args:
         a = args.pop(0)
-        if a == "-c":
-            given = bool(args)
+        given.add({"-r": "color", "-c": "color", "--bg": "bg", "-s": "style", "--style": "style", "-e": "effect",
+                   "--effect": "effect", "-B": "bgfx", "--bg-effect": "bgfx", "-V": "vivid", "--vivid": "vivid"}.get(a))
+        if a == "--theme":
+            theme = find_theme(args.pop(0)) if args else None
+            if not theme:
+                sys.exit("tclock: --theme takes one of: " + " ".join(THEMES))
+        elif a == "--themes": print(*THEMES); sys.exit()
+        elif a == "--useterm": useterm = True
+        elif a == "-c":
+            had = bool(args)
             color, picked = parse_color(args.pop(0)) if args else None, True
             if color is None:
-                sys.exit(color_error("-c", given))
+                sys.exit(color_error("-c", had))
         elif a in ("-V", "--vivid"):
             if not args or not args[0].isdigit() or not 0 <= int(args[0]) <= 100:
                 sys.exit("tclock: --vivid takes a number from 0 to 100")
@@ -1995,10 +2116,10 @@ def cli():
         elif a == "--mono": mono = True
         elif a in ("-b", "--blink"): blink = True
         elif a == "--bg":
-            given = bool(args)
+            had = bool(args)
             bg = parse_color(args.pop(0)) if args else None
             if bg is None:
-                sys.exit(color_error("--bg", given))
+                sys.exit(color_error("--bg", had))
         elif a in ("-o", "--countdown-only"): only = True
         elif a in ("--print", "--watch"): output = a
         elif a in ("-e", "--effect"):
@@ -2023,6 +2144,21 @@ def cli():
         elif a in ("-h", "--help"): print(__doc__); sys.exit()
         else: target = a
     anchor = ANCHOR_ALIASES.get(anchor, anchor)
+    if theme:  # the theme fills in what the command line didn't give
+        look = theme_look(theme)
+        if "color" not in given: color, picked = look["color"], "theme"
+        if "bg" not in given: bg = look["bg"]
+        if "style" not in given and "style" in THEMES[theme]: style, style_set = look["style"], True
+        if "effect" not in given: effect = look["effect"]
+        if "bgfx" not in given: bgfx = look["bgfx"]
+        if "vivid" not in given: vivid = look["vivid"]
+    if useterm:  # the terminal's colors, over the defaults and the theme's; -c and --bg still win
+        if "bg" not in given: bg = None
+        if "color" not in given:
+            useterm = terminal_fg() or (color if picked == "theme" else "white")
+            color, picked = useterm, "theme"
+        else:
+            useterm = False  # nothing of the terminal's left to name in the command line
     if style not in STYLES:
         sys.exit(f"tclock: unknown style '{style}' (try: {' '.join(STYLES)})")
     if anchor not in ANCHORS:
@@ -2031,9 +2167,10 @@ def cli():
     position = (row if valign is None else valign, col if halign is None else halign)
     if only and not target:
         sys.exit("tclock: --countdown-only needs a TARGET to count down to")
-    if bg and not picked and same_color(color, bg):
-        # the default cyan on a cyan background: use the color that stands out
-        # most. A -c is always used as given, even on its own color.
+    if bg and picked in (False, "theme") and same_color(color, bg):
+        # the default cyan on a cyan background (or a theme's color on a --bg of
+        # its own color): use the color that stands out most. A -c is always used
+        # as given, even on its own color.
         color = most_readable(bg)
     spec = parse_target(target) if target else None
     if output:
@@ -2047,9 +2184,9 @@ def cli():
     if not (sys.stdin.isatty() and sys.stdout.isatty()):
         sys.exit("tclock: needs a terminal")
     try:
-        with Screen(keys_for_undo=not noinput) as scr:  # with --noinput, Ctrl-Z still suspends
+        with Screen(interactive=not noinput) as scr:  # with --noinput, Ctrl-Z still suspends
             copied = main(scr, spec, color, h12, position, simple, prefix, style, size, noinput, mono,
-                          secs, blink, bg, only, effect, bgfx, align, vivid, target)
+                          secs, blink, bg, only, effect, bgfx, align, vivid, target, theme, useterm)
         if copied:  # y: also in the scrollback, for terminals without clipboard access
             print(copied)
     except KeyboardInterrupt:  # Ctrl-C: the only way out with --noinput
