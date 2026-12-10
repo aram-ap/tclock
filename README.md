@@ -186,6 +186,8 @@ the "? help" reminder shows in the top-left corner instead of the bottom-left.
 
 ## Styles
 
+![tclock's eleven digit styles, each showing 12:34](docs/styles.svg)
+
 `-s` picks how the digits are drawn. While tclock runs, `s` steps to the next
 style and `S` (Shift-s) to the previous one. `--styles` lists them.
 
@@ -277,6 +279,8 @@ best in fonts that draw them at full cell width.
 
 ## Colors
 
+![Six tclock examples: cyan outline digits on a dark terminal, white dots on teal, orange shadow digits on navy, black double-line digits on white, yellow lcd digits on purple, and a lavender braille countdown on indigo](docs/colors.svg)
+
 23 colors are available: `cyan green yellow red magenta blue white orange pink
 purple lime teal aqua gold coral salmon sky mint lavender indigo brown gray
 black`.
@@ -298,23 +302,25 @@ The rest of the interface (the `until` line, AM/PM, `? help`, the help screen,
 "time's up!") is drawn in the digit color too, the labels in a dimmer shade.
 
 `r` picks a random color from the named ones, black and white included. It
-never repeats the current color, and with a background set it only picks
-colors readable on it. `c` and `r` start from the named colors even when you
+never repeats the current color, and with a background set it never picks the
+background's own color. `c` and `r` start from the named colors even when you
 gave a hex color.
 
 ### Backgrounds
 
-`--bg COLOR` fills the whole screen with one of the same colors. tclock then
-picks every other color to stay readable against it:
+`--bg COLOR` fills the whole screen with one of the same colors. The digits
+only change color when they would be the background's own color, so any two
+different colors work together (white on cyan, cyan on white):
 
-- If you don't give `-c` and the default cyan would be hard to see (under 3:1
-  contrast), the digits use the color that stands out most. `--bg white` gets
-  black digits, for example. A `-c` you give is kept, unless it is the
-  background color itself (or close enough to be unreadable, under 1.1:1).
-- `c` and `r` skip colors under 2:1 contrast with the background.
+- If you don't give `-c` and the background is cyan (the default digit color),
+  the digits use the color that stands out most. A `-c` you give is always used
+  as given, even if it matches the background.
+- `c` and `r` skip only the background's own color.
 - `C` and `R` change the background while tclock runs (`C` includes "none", the
-  terminal's own). If the digits would be hard to read on the new background,
-  they switch to the color that stands out most.
+  terminal's own). If the new background is the digits' own color, they switch
+  to the color that stands out most.
+- "The same color" means the same named color, or a hex color close enough to
+  look identical (`#ff8800` on `orange`).
 - The `until` line, AM/PM and the `? help` reminder get a muted shade of the
   digit color that still meets 4.5:1 (or the digits' own contrast, if that is
   lower). The shadow and unlit dots fade the digit color toward the background,
@@ -327,5 +333,8 @@ nearest basic ANSI background is used and dim text falls back to the
 terminal's dim attribute.
 
 ## Documentation
+
+The images in this README are generated from tclock itself:
+`python3 docs/gen_demo.py` and `python3 docs/gen_gallery.py`.
 
 `man tclock` after installing, or `man -l man/tclock.1` from the repo.

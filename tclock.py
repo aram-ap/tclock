@@ -379,10 +379,20 @@ def blend_until(fg, bg, start, need, quantize):
     return fg
 
 
-def readable(bg, need):
-    """Named colors that stand out at least need:1 against background bg."""
-    b = bg_rgb(bg)
-    return [c for c in COLORS if c != bg and contrast(fg_rgb(c, bg), b) >= need]
+def same_color(col, bg):
+    """Whether digit color col is (nearly) the background color bg, by how close
+    they look (a weighted RGB distance), not by brightness: white on cyan or
+    blue on purple are different colors and fine; #ff8800 on orange is not."""
+    a, b = (c if isinstance(c, tuple) else rgb256(BG256[c]) for c in (col, bg))
+    r = (a[0] + b[0]) / 2
+    d = ((2 + r / 256) * (a[0] - b[0]) ** 2 + 4 * (a[1] - b[1]) ** 2
+         + (2 + (255 - r) / 256) * (a[2] - b[2]) ** 2) ** 0.5
+    return d < 40  # the closest two named colors are 80 apart
+
+
+def allowed(bg):
+    """Named colors c, r and -r may pick on background bg: all but its own."""
+    return [c for c in COLORS if not same_color(c, bg)]
 
 
 def most_readable(bg):
@@ -671,8 +681,8 @@ def fmt_clock(now, h12, secs=True):
 def main(scr, spec, color, h12, anchor, simple=False, prefix=False, style="block", size=1,
          noinput=False, mono=False, secs=True, blink=False, bg=None, only=False):
     scr.bg = bg_rgb(bg) if bg else None
-    # c / r only pick colors that stand out against the background
-    shown_colors = readable(bg, 2.0) if bg else COLORS
+    # c / r pick any color but the background's own
+    shown_colors = allowed(bg) if bg else COLORS
     if color is None:  # -r: a random allowed color
         color = random.choice(shown_colors)
     start = datetime.now()
@@ -705,8 +715,8 @@ def main(scr, spec, color, h12, anchor, simple=False, prefix=False, style="block
                 else:
                     bg = random.choice([c for c in COLORS if c != bg])
                 scr.bg, scr.shape = (bg_rgb(bg) if bg else None), None  # every cell changes: redraw all
-                shown_colors = readable(bg, 2.0) if bg else COLORS
-                if bg and contrast(fg_rgb(color, bg), bg_rgb(bg)) < 2.0:  # the digits would fade into it
+                shown_colors = allowed(bg) if bg else COLORS
+                if bg and same_color(color, bg):  # the digits would vanish into it
                     color = most_readable(bg)
             if k == "t": h12 = not h12
             if k == "f": secs = not secs
@@ -841,12 +851,10 @@ def cli():
         print(__doc__); sys.exit(1)
     if only and not target:
         sys.exit("tclock: --countdown-only needs a TARGET to count down to")
-    if bg and color is not None:
-        same = contrast(fg_rgb(color, bg), bg_rgb(bg)) < 1.1  # the background color, or near enough
-        if same or (not picked and color not in readable(bg, 3.0)):
-            # the default (or the background itself) would be hard to read: use
-            # the color that stands out most; an explicit -c is kept otherwise
-            color = most_readable(bg)
+    if bg and not picked and same_color(color, bg):
+        # the default cyan on a cyan background: use the color that stands out
+        # most. A -c is always used as given, even on its own color.
+        color = most_readable(bg)
     spec = parse_target(target) if target else None
     if not (sys.stdin.isatty() and sys.stdout.isatty()):
         sys.exit("tclock: needs a terminal")

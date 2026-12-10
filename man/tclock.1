@@ -183,8 +183,7 @@ Cycle through the colors.
 .TP
 .B r
 Switch to a random color from the named colors, black and white included.
-It is never the current color, and with a background set it is only a color
-readable on it (never the background color itself).
+It is never the current color, and never the background color.
 .TP
 .B C
 Step to the next background color. The cycle starts with none (the
@@ -300,7 +299,7 @@ The interface text (the "until" line, AM/PM, "? help", the help screen and
 .PP
 .B r
 picks a random named color, black and white included, never the current one;
-with a background set, only colors readable on it.
+never the background color.
 .B c
 and
 .B r
@@ -308,22 +307,23 @@ start from the named colors even after a hex color.
 .SH BACKGROUNDS
 With
 .BR \-\-bg ,
-tclock picks every other color to stay readable against the background. If
+the digits only change color when they would be the background's own color, so
+any two different colors work together. If
 .B \-c
-is not given and the default cyan would be hard to see (under 3:1 contrast),
-the digits use the color that stands out most. A color given with
+is not given and the background is cyan (the default digit color), the digits
+use the color that stands out most. A color given with
 .B \-c
-is kept unless it is the background color itself, or close enough to be
-unreadable (under 1.1:1). The
+is always used as given, even if it matches the background. The
 .B c
 and
 .B r
-keys skip colors under 2:1 contrast. The
+keys skip only the background's own color. The
 .B C
 and
 .B R
-keys change the background while running; if the digits would be hard to read
-on it, they switch to the color that stands out most. The "until" line, AM/PM and the "? help"
+keys change the background while running; if it is the digits' own color, they
+switch to the color that stands out most. "The same color" means the same named
+color, or a hex color close enough to look identical. The "until" line, AM/PM and the "? help"
 reminder get a muted shade of the digit color of at least 4.5:1 (or the
 digits' own contrast, if lower). The shadow and unlit dots fade the
 digit color toward the background, never below 1.6:1. On a light background,
