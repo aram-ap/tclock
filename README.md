@@ -5,21 +5,7 @@ optional countdown underneath. The current time is shown in big block digits,
 and if you give it a target time, a second set of digits below counts down to
 it. Run it with no arguments for just the clock.
 
-```
-██████  ██████      ██████  ██████      ██████  ██████
-██  ██  ██  ██  ██      ██  ██  ██  ██  ██  ██  ██  ██
-██  ██  ██████      ██████  ██  ██      ██  ██  ██  ██
-██  ██  ██  ██  ██      ██  ██  ██  ██  ██  ██  ██  ██
-██████  ██████      ██████  ██████      ██████  ██████
-
-        until 11:30:00
-
-██████  ██████      ██████  ██████      ██████  ██████
-██  ██      ██  ██  ██  ██  ██  ██  ██  ██  ██  ██  ██
-██  ██  ██████      ██  ██  ██  ██      ██  ██  ██  ██
-██  ██      ██  ██  ██  ██  ██  ██  ██  ██  ██  ██  ██
-██████  ██████      ██████  ██████      ██████  ██████
-```
+![tclock showing the time 08:30:00 with a countdown to 11:30:00](docs/demo.svg)
 
 ## Install
 
