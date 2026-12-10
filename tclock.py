@@ -1,65 +1,39 @@
 #!/usr/bin/env python3
-"""tclock: tty-clock style clock, with an optional countdown to a target time underneath.
+"""tclock: tty-clock style clock, with an optional countdown to a target time.
 
-usage: tclock [-12|-24] [-f FORMAT] [-b] [-c COLOR|-r] [--bg COLOR] [-e EFFECT] [-s STYLE]
-              [-z SIZE] [-a ANCHOR] [-o] [--simple] [--noinput] [--mono] [-T] [TARGET]
-       tclock --print | --watch [-12|-24] [-f FORMAT] [-o] [--simple] [-T]
-              [-s STYLE [-z SIZE] [-c COLOR|-r] [--bg COLOR] [-e EFFECT]] [TARGET]
-  e.g. tclock 11:30am | tclock 17:00 | tclock +90m | tclock -f hh:mm -b
-  TARGET  optional; without it, just the clock is shown.
-          HH:MM, HH:MM:SS, 11:30am/pm; or relative: +90m, +1h30m, +45s, +2d
-          (days count as hours), or -HH:MM:SS / -HH:MM (e.g. -01:30:00)
-  -12     12-hour display (AM/PM);  -t is an alias
-  -24     24-hour display (default)
-  -f      format: hh:mm:ss (default) or hh:mm, for the clock and countdown
-          (an hh:mm countdown rounds up to the minute); the f key toggles it
-  -b      blink the seconds colon (the only colon in hh:mm) once a second
-          (long form: --blink; the b key toggles it)
-  -c      digit color: a name (default cyan; -l lists them), #rrggbb, #rgb or
-          rgb(r, g, b); shown exactly on 24-bit terminals, else the closest color
-  -r      start with a random color (the r key picks another)
-  --bg    background color for the whole screen, in the same forms as -c
-          (default: the terminal's own); other colors adjust to stay readable;
-          the C and R keys step through backgrounds or pick a random one
-  -e      color effect: none (default), gradient (the digits fade toward the
-          background, top to bottom) or rainbow (moving hues); the e key cycles
-          them; smoothest on 24-bit terminals
-  -s      digit style (--styles lists them; s and S step through them):
-            blocks:  block (default), small, hash, shadow, 3d, smooth, crt
-            dots:    dots, led, binary (a binary clock), braille, sextant
-            lines:   outline, double, seg, lcd
-            other:   flip (split-flap cards), words (a word clock)
-            FIGlet:  ascii, mini, slant, ansi, alligator, 3d-ascii (one size)
-            shaded:  blocks (soft-edged blocks with a floor shadow; one size)
-            text:    plain characters, one row
-          sextant needs a font with Unicode 13 block characters, so s and S
-          skip it
-  -z      size, 1 (default) to 8; shrinks to fit the terminal (+/- keys)
-  -a      position: tl tc tr / ml c mr / bl bc br (default c = centered);
-          also top-left, top, right, bottom-right, center, etc.
-  --simple  no extras: just the clock (and the countdown, if TARGET is given);
-            no "until" label, no "? help" hint, no "time's up!"
-  --noinput  ignore the keyboard: no keys, no ? help; quit with Ctrl-C
-  --mono  fixed-width hour digits, the old behavior; by default hour digits
-          are trimmed to their ink, so a leading 1 doesn't leave a blank gap
-  --print  print the time (and countdown) as one plain line and exit, for
-           status bars and scripts; no terminal needed. With -s, in that style
-           instead (with -z, -c, --bg and -e; white unless -c is given, and
-           colored only on a terminal)
-  --watch  the same, a new line every second (every minute with -f hh:mm)
-  -o      show only the countdown, not the clock (needs TARGET;
-          long form: --countdown-only)
-  -T      draw the countdown as T-HH:MM:SS (long form: --use-t)
-  -l      list colors;  -v  version
-Keys: ? show all keys, q quit, c cycle color, r random color,
-      C / R next / random background, t toggle 12h/24h, T toggle T-,
-      o / O show or hide the clock / the countdown,
-      f toggle hh:mm:ss / hh:mm, b toggle the blinking seconds colon,
-      s / S next / previous digit style, e color effect, +/- bigger/smaller,
-      1-9 move like a numpad (7 top-left, 5 center, 3 bottom-right),
-      arrow keys move one step.
+usage: tclock [options] [TARGET]
+       tclock --print | --watch [options] [TARGET]
+
+TARGET  11:30am, 17:00, +90m, +1h30m, +2d, -01:30:00 (none: just the clock)
+
+  -12, -24            12- or 24-hour display (default 24; -t = -12)
+  -f, --format F      hh:mm:ss (default) or hh:mm
+  -b, --blink         blink the seconds colon
+  -c COLOR            digit color: a name (-l lists them), #rrggbb or rgb(r,g,b)
+  -r                  random digit color
+  --bg COLOR          background color
+  -e, --effect E      color effect: gradient, rainbow
+  -B, --bg-effect E   background effect: gradient, flow, rainbow, matrix,
+                      tubes, stars, fire, dvd
+  -s, --style S       digit style (--styles lists them)
+  -z, --size N        size, 1-8
+  -a, --anchor A      position: tl tc tr ml c mr bl bc br (default c)
+  --halign H          horizontal position: left, center, right
+  --valign V          vertical position: top, middle, bottom
+  -A, --align A       line up the lines: left, center, right
+  -o                  countdown only (long form: --countdown-only)
+  -T, --use-t         countdown as T-HH:MM:SS
+  --simple            no labels or hints
+  --noinput           ignore the keyboard (quit with Ctrl-C)
+  --mono              fixed-width hour digits
+  --print             print once and exit (big digits with -s)
+  --watch             print every second until Ctrl-C
+  -l, --styles        list colors / list styles
+  -h, -v              help / version
+
+Keys: press ? while running.  More: man tclock, or the README.
 """
-import colorsys, functools, os, random, re, select, signal, sys, termios, time, tty
+import colorsys, functools, math, os, random, re, select, signal, sys, termios, time, tty
 from datetime import datetime, timedelta
 
 DIGITS = {
@@ -612,13 +586,14 @@ def _kern(glyphs, space=1):
     return space - min(trail(a) + lead(b) for x in chars for y in chars
                    for a, b in zip(glyphs[x], glyphs[y]))
 STYLES = ["block", "small", "hash", "shadow", "3d", "smooth", "crt", "dots", "led", "binary",
-          "braille", "sextant", "outline", "double", "seg", "lcd", "flip", "words",
+          "braille", "sextant", "outline", "double", "seg", "lcd", "flip", "words", "scramble",
           "ascii", "mini", "slant", "ansi", "alligator", "3d-ascii", "blocks", "text"]
 # s / S skip sextant: its characters are missing from many fonts (-s sextant still works)
 CYCLE = [s for s in STYLES if s != "sextant"]
 FIXED = set(FIGLET) | {"text"}  # styles drawn at one size only
 MAX_SIZE = 8
 EFFECTS = ["none", "gradient", "rainbow"]
+BG_EFFECTS = ["none", "gradient", "flow", "rainbow", "matrix", "tubes", "stars", "fire", "dvd"]
 
 
 @functools.lru_cache(maxsize=None)
@@ -642,6 +617,7 @@ def font(style, size=1):
     if style == "lcd": return _grow(_stretch(LCD_RAW, 2 * size), 2 * (size - 1), _LCD_CONT), 1, size
     if style == "3d": return _extrude(big, size), 1, max(2, size)
     if style == "smooth": return _smooth(big), 1, 2 * size
+    if style == "scramble": return {c: [r.replace("█", NOISE) for r in g] for c, g in big.items()}, 2, 2 * size
     if style == "crt": return {c: [r.replace("█", "▀") for r in g] for c, g in big.items()}, 2, 2 * size
     if style == "binary":
         g = _dots(_scale(BINARY, size))
@@ -656,6 +632,15 @@ def font(style, size=1):
     if style in SMUSHED: return FIGLET[style], 1, 0  # drawn by _smush_line, not glyph by glyph
     if style in FIGLET: return _even(FIGLET[style]), 1, _kern(FIGLET[style])
     raise KeyError(style)
+
+
+NOISE = "\x03"  # scramble's pixels: a fresh random character in each cell, every frame
+NOISE_CHARS = "".join(chr(c) for c in range(33, 127))  # printable ASCII, no space
+
+
+def scramble(text):
+    """The text with every NOISE cell replaced by a random printable character."""
+    return "".join(random.choice(NOISE_CHARS) if ch == NOISE else ch for ch in text) if NOISE in text else text
 
 
 # characters drawn dim: unlit dots, shadows, the glow, the flip cards' fold
@@ -673,6 +658,9 @@ ANCHORS = {
     "ml": (1, 0), "c": (1, 1), "mr": (1, 2),
     "bl": (2, 0), "bc": (2, 1), "br": (2, 2),
 }
+ALIGNS = ["left", "center", "right"]
+HALIGN = {"left": 0, "l": 0, "center": 1, "c": 1, "middle": 1, "m": 1, "right": 2, "r": 2}
+VALIGN = {"top": 0, "t": 0, "middle": 1, "m": 1, "center": 1, "c": 1, "bottom": 2, "b": 2}
 ANCHOR_ALIASES = {
     "top-left": "tl", "top": "tc", "top-center": "tc", "top-right": "tr",
     "left": "ml", "middle-left": "ml", "center": "c", "middle": "c",
@@ -691,9 +679,69 @@ BOLD, DIM, BLINK, TEXT = 1, 2, 4, 8  # TEXT: interface text, not digits
 HAS_FG = 1 << 8
 
 
+FG_BITS = HAS_FG | 0xFFFFFF << 9
+# a cell's own background (the background effects), above the foreground
+HAS_BG = 1 << 33
+BG_BITS = HAS_BG | 0xFFFFFF << 34
+
+
 def fg_attr(rgb):
     r, g, b = rgb
     return HAS_FG | ((r << 16 | g << 8 | b) << 9)
+
+
+def bg_attr(rgb):
+    r, g, b = rgb
+    return HAS_BG | ((r << 16 | g << 8 | b) << 34)
+
+
+def mix(a, b, t):
+    """RGB a moved a fraction t of the way to b."""
+    return tuple(round(x + (y - x) * t) for x, y in zip(a, b))
+
+
+def _lin(v):
+    v /= 255
+    return v / 12.92 if v <= 0.04045 else ((v + 0.055) / 1.055) ** 2.4
+
+
+def _srgb(v):
+    v = min(1.0, max(0.0, v))
+    return round(255 * (v * 12.92 if v <= 0.0031308 else 1.055 * v ** (1 / 2.4) - 0.055))
+
+
+@functools.lru_cache(maxsize=4096)
+def oklab(c):
+    """sRGB (0-255) to OKLab (L, a, b), where equal steps look equal."""
+    r, g, b = (_lin(v) for v in c)
+    l = (0.4122214708 * r + 0.5363325363 * g + 0.0514459929 * b) ** (1 / 3)
+    m = (0.2119034982 * r + 0.6806995451 * g + 0.1073969566 * b) ** (1 / 3)
+    s = (0.0883024619 * r + 0.2817188376 * g + 0.6299787005 * b) ** (1 / 3)
+    return (0.2104542553 * l + 0.7936177850 * m - 0.0040720468 * s,
+            1.9779984951 * l - 2.4285922050 * m + 0.4505937099 * s,
+            0.0259040371 * l + 0.7827717662 * m - 0.8086757660 * s)
+
+
+def from_oklab(lab):
+    """OKLab back to sRGB (0-255), clipped to what the screen can show."""
+    L, a, b = lab
+    l = (L + 0.3963377774 * a + 0.2158037573 * b) ** 3
+    m = (L - 0.1055613458 * a - 0.0638541728 * b) ** 3
+    s = (L - 0.0894841775 * a - 1.2914855480 * b) ** 3
+    return (_srgb(4.0767416621 * l - 3.3077115913 * m + 0.2309699292 * s),
+            _srgb(-1.2684380046 * l + 2.6097574011 * m - 0.3413193965 * s),
+            _srgb(-0.0041960863 * l - 0.7034186147 * m + 1.7076147010 * s))
+
+
+def mix_ok(a, b, t):
+    """RGB a moved a fraction t of the way to b, through OKLab, so the steps
+    look even and a blend doesn't go muddy or gray in the middle."""
+    return from_oklab(tuple(x + (y - x) * t for x, y in zip(oklab(a), oklab(b))))
+
+
+def oklch(L, C, h):
+    """sRGB of an OKLCH color (lightness 0-1, chroma, hue in turns)."""
+    return from_oklab((L, C * math.cos(2 * math.pi * h), C * math.sin(2 * math.pi * h)))
 # backgrounds use the same palette, except black: true black (16) behind the
 # digits, where the foreground "black" is a gray so it shows on dark terminals
 BG256 = {**X256, "black": 16}
@@ -766,14 +814,14 @@ def fg_rgb(col, bg=None):
 
 
 @functools.lru_cache(maxsize=None)
-def blend_until(fg, bg, start, need, quantize):
+def blend_until(fg, bg, start, need, quantize, blend=None):
     """RGB of fg mixed into bg, starting at weight start and moving toward fg
     until the contrast against bg reaches need (or fg itself). With quantize,
     each step is snapped to the 256-color palette first, so the contrast holds
     for the color actually drawn."""
     for i in range(int(start * 20), 21):
         t = i / 20
-        c = tuple(round(y + (x - y) * t) for x, y in zip(fg, bg))
+        c = blend(bg, fg, t) if blend else tuple(round(y + (x - y) * t) for x, y in zip(fg, bg))
         if quantize:
             c = rgb256(nearest256(c))
         if contrast(c, bg) >= need:
@@ -902,6 +950,7 @@ class Screen:
         self.bg = None  # background RGB, or None for the terminal's own
         self.truecolor = os.environ.get("COLORTERM", "").lower() in ("truecolor", "24bit")
         self.colors = self._colors()
+        self.codes = {}  # sgr() results
 
     @staticmethod
     def _colors():
@@ -977,12 +1026,22 @@ class Screen:
         return str(layer - 8 + nearest8(rgb))  # 30-37 / 40-47
 
     def sgr(self, attr):
+        key = (attr, self.bg)
+        if key not in self.codes:
+            if len(self.codes) > 20000: self.codes.clear()
+            self.codes[key] = self._sgr(attr)
+        return self.codes[key]
+
+    def _sgr(self, attr):
         codes = ["0"]
         fg = None
         if attr & HAS_FG:
             v = attr >> 9
             fg = (v >> 16 & 255, v >> 8 & 255, v & 255)
         bg = self.bg
+        if attr & HAS_BG:  # a background effect's color for this cell
+            v = attr >> 34
+            bg = (v >> 16 & 255, v >> 8 & 255, v & 255)
         if bg and (self.colors >= 256 or self.truecolor):
             # on a chosen background, pick every text color for contrast against
             # it instead of trusting the terminal's default text color and dim
@@ -1033,8 +1092,17 @@ class Screen:
             self.write("\x1b[?2026h" + "".join(out) + "\x1b[?2026l")
 
 
-def place(grid, lines, anchor):
-    """Put lines as one block at a 3x3 grid anchor (row, col).
+def block_at(h, w, bh, bw, anchor):
+    """Top-left corner of a bh x bw block at a 3x3 anchor (row, col) on an h x w screen."""
+    ay, ax = anchor
+    m = 1  # one column of margin at the sides; top and bottom go to the edge
+    return max(0, (0, (h - bh) // 2, h - bh)[ay]), max(0, (m, (w - bw) // 2, w - bw - m)[ax])
+
+
+def place(grid, lines, anchor, at=None, align="center"):
+    """Put lines as one block at a 3x3 grid anchor (row, col), or with its
+    top-left corner at (y, x); return the block's (y, x, height, width).
+    align: how the lines line up within the block (left, center or right).
 
     Each line is (text, attr) or (text, attr, dim): characters in dim are drawn
     dimmed and without bold (bold and dim cancel out in many terminals).
@@ -1042,17 +1110,15 @@ def place(grid, lines, anchor):
     h, w = len(grid), len(grid[0])
     bw = max(len(line[0]) for line in lines)
     bh = len(lines)
-    ay, ax = anchor
-    m = 1  # one column of margin at the sides; top and bottom go to the edge
-    x = max(0, (m, (w - bw) // 2, w - bw - m)[ax])
-    y = max(0, (0, (h - bh) // 2, h - bh)[ay])
+    y, x = at or block_at(h, w, bh, bw, anchor)
     for i, (t, attr, *dim) in enumerate(lines):
         if y + i >= h: break
-        pad = (bw - len(t)) // 2  # center each line within the block
+        pad = {"left": 0, "right": bw - len(t)}.get(align, (bw - len(t)) // 2)
         dim = dim[0] if dim else ""
         dim_attr = (attr & ~BOLD) | DIM
         for j, ch in enumerate(t[: max(0, w - x - pad)]):
             grid[y + i][x + pad + j] = ("█" if ch == SIDE else ch, dim_attr if ch in dim else attr)
+    return y, x, bh, bw
 
 
 HELP = [
@@ -1060,6 +1126,7 @@ HELP = [
     ("c", "cycle color"),
     ("r", "random color"),
     ("C / R", "next / random background"),
+    ("i", "invert: swap the digit and background colors"),
     ("t", "toggle 12h / 24h"),
     ("T", "toggle the T- before the countdown"),
     ("o / O", "show / hide the clock / the countdown"),
@@ -1067,6 +1134,7 @@ HELP = [
     ("b", "toggle blinking seconds colon"),
     ("s / S", "next / previous digit style"),
     ("e", "color effect: none / gradient / rainbow"),
+    ("B", "next background effect"),
     ("+ / -", "bigger / smaller"),
     ("1-9", "move, like a numpad:"),
     ("", "7 8 9 = top    left / center / right"),
@@ -1087,13 +1155,13 @@ def color_name(c):
 
 
 def settings(style, size, shown, color, bg, effect, h12, secs, blink, anchor,
-             clock=True, countdown=False, prefix=False):
+             clock=True, countdown=False, prefix=False, bgfx="none", align="center"):
     """What the keys have set right now, as (name, value) pairs for the help."""
     onoff = lambda b: "on" if b else "off"
     return [("style", style), ("size", f"{shown}" + (f" (of {size})" if shown < size else "")),
             ("color", color_name(color)), ("background", color_name(bg) if bg else "terminal"),
-            ("effect", effect), ("format", ("12h " if h12 else "24h ") + ("hh:mm:ss" if secs else "hh:mm")),
-            ("blink", onoff(blink)), ("position", ANCHOR_NAMES[anchor]),
+            ("effect", effect), ("bg effect", bgfx), ("format", ("12h " if h12 else "24h ") + ("hh:mm:ss" if secs else "hh:mm")),
+            ("blink", onoff(blink)), ("position", ANCHOR_NAMES[anchor]), ("align", align),
             ("clock", onoff(clock)), ("countdown", onoff(countdown) + (" (T-)" if countdown and prefix else ""))]
 
 
@@ -1145,8 +1213,8 @@ def effect_colors(grid, effect, bg, t):
                     if is_digit(a):
                         fg = rgb(a)
                         to = bg or ((0, 0, 0) if luminance(fg) > 0.18 else (255, 255, 255))
-                        c = blend_until(fg, to, weight, min(3.0, contrast(fg, to)), False)
-                        row[x] = (ch, (a & 0xFF) | fg_attr(c))
+                        c = blend_until(fg, to, weight, min(3.0, contrast(fg, to)), False, mix_ok)
+                        row[x] = (ch, (a & ~FG_BITS) | fg_attr(c))
     elif effect == "rainbow":
         for x in range(len(grid[0])):
             hue = round((t / 8 + x / 60) % 1 * 90) / 90  # 90 hues, so the color caches stay small
@@ -1154,21 +1222,277 @@ def effect_colors(grid, effect, bg, t):
             for row in grid:
                 ch, a = row[x]
                 if is_digit(a):
-                    row[x] = (ch, (a & 0xFF) | fg_attr(c))
+                    row[x] = (ch, (a & ~FG_BITS) | fg_attr(c))
+
+
+@functools.lru_cache(maxsize=None)
+def rainbow_lightness(bg):
+    """The one OKLCH lightness at which every rainbow hue has 3:1 contrast with
+    background bg: as light as needed on a dark background, as dark as needed on
+    a light one. One lightness for all hues keeps them evenly bright; checking
+    each hue alone let yellow stay bright on gray while the rest went dark."""
+    dark_bg = text_on(bg) != (0, 0, 0)
+    steps = [i / 100 for i in range(60, 101)] if dark_bg else [i / 100 for i in range(75, -1, -1)]
+    for L in steps:
+        if all(contrast(oklch(L, RAINBOW_CHROMA, h / 90), bg) >= 3 for h in range(90)):
+            return L
+    return steps[-1]
+
+
+RAINBOW_CHROMA = 0.16
 
 
 @functools.lru_cache(maxsize=None)
 def rainbow(hue, bg):
-    """A bright color of this hue, moved toward white or black until it has 3:1
-    contrast with the background bg (if any)."""
-    c = tuple(round(v * 255) for v in colorsys.hls_to_rgb(hue, 0.55, 1.0))
-    if bg:
-        to = text_on(bg)
-        for i in range(21):
-            m = tuple(round(x + (y - x) * i / 20) for x, y in zip(c, to))
-            if contrast(m, bg) >= 3:
-                return m
-    return c
+    """A vivid color of this hue (in turns), at the lightness that gives every
+    hue 3:1 contrast with the background bg."""
+    return oklch(rainbow_lightness(bg), RAINBOW_CHROMA, hue)
+
+
+MATRIX_CHARS = "ｦｱｲｳｴｵｶｷｸｹｺｻｼｽｾｿﾀﾁﾂﾃﾄﾅﾆﾇﾈﾉﾊﾋﾌﾍﾎﾏﾐﾑﾒﾓﾔﾕﾖﾗﾘﾙﾚﾛﾜﾝ0123456789:=*+<>"
+DY, DX = (-1, 0, 1, 0), (0, 1, 0, -1)  # up, right, down, left
+TUBE = {frozenset(s): ch for s, ch in (((0, 2), "┃"), ((1, 3), "━"), ((2, 1), "┏"), ((2, 3), "┓"),
+                                       ((0, 1), "┗"), ((0, 3), "┛"))}
+FIRE = [(0, (0, 0, 0)), (6, (70, 8, 4)), (14, (190, 35, 10)), (22, (235, 110, 20)),
+        (30, (250, 195, 55)), (36, (255, 250, 215))]  # heat level -> color
+
+
+@functools.lru_cache(maxsize=None)
+def fire_color(level, base):
+    """The fire at heat level (1-36), faded into the background at the cool end."""
+    for (a, ca), (b, cb) in zip(FIRE, FIRE[1:]):
+        if level <= b:
+            c = mix(ca, cb, (level - a) / (b - a))
+            break
+    return mix(base, c, min(1, level / 8))
+
+
+@functools.lru_cache(maxsize=64)
+def backdrop_palette(kind, fg, base, n=48):
+    """The shades of a gradient, flow or rainbow background (n steps, so
+    neighboring cells share colors and the output stays small), for digits in
+    fg on the plain background base.
+
+    All the shades are eased toward base by one shared amount, the least that
+    keeps the digits at 3:1 on every one of them, or, for digits that read worse
+    than that on base already, at 85% of their contrast there (insisting on all
+    of it would ease every shade into base, and the effect would vanish). Easing each shade on its own would cut hard edges between shades
+    that needed it and shades that didn't; easing only the cells behind
+    characters would leave patches around them."""
+    if kind == "rainbow":  # every hue at one lightness, so no band stands out
+        dark = luminance(base) < 0.18
+        colors = [mix_ok(base, oklch(0.62 if dark else 0.8, 0.14, i / n), 0.45) for i in range(n)]
+    else:
+        a, b = mix_ok(base, fg, 0.4), mix_ok(base, hue_of(fg, 0.15), 0.35)
+        colors = [mix_ok(a, b, i / (n - 1)) for i in range(n)]
+    need = min(3.0, 0.85 * contrast(fg, base)) - 0.005
+    for i in range(21):
+        eased = [mix_ok(c, base, i / 20) for c in colors]
+        if all(contrast(fg, c) >= need for c in eased):
+            return eased
+    return [base] * n
+
+
+def hue_of(fg, shift=0.0, light=0.5):
+    """The hue of fg (turned by shift) at full saturation and this lightness."""
+    h, _, s = colorsys.rgb_to_hls(*(v / 255 for v in fg))
+    return tuple(round(v * 255) for v in colorsys.hls_to_rgb((h + shift) % 1, light, 1.0 if s > 0.1 else 0.0))
+
+
+class Backdrop:
+    """A background effect (-B, the B key), behind or around the clock. The
+    animated ones keep their own state and move on in steps of STEP seconds,
+    however fast the screen redraws.
+
+    gradient: two tints of the digit color across the screen, corner to corner.
+    flow: the same tints in bands that drift across the screen.
+    rainbow: soft bands of every hue, drifting.
+    matrix: falling streams of characters in the digit color.
+    tubes: pipes of random colors that grow across the screen, then start over.
+    stars: a starfield, flying out from the middle.
+    fire: flames along the bottom of the screen.
+    dvd: no background; the clock bounces around the screen instead, taking a
+    new color at every edge."""
+    STEP = 0.1
+
+    def __init__(self, kind="none"):
+        self.kind, self.shape, self.last, self.bounced = kind, None, None, False
+        self.pos, self.vel = None, [0.5, 1.0]
+
+    def _reset(self, h, w):
+        self.shape = (h, w)
+        self.drops, self.chars, self.tubes, self.heads, self.stars, self.heat = {}, None, {}, [], [], None
+
+    def advance(self, t, h, w, rect):
+        """Move the effect on to time t (rect: the clock's y, x, height, width,
+        which dvd may move; the rect actually used is returned)."""
+        if (h, w) != self.shape:
+            self._reset(h, w)
+        if self.last is None or t - self.last > 1:  # first frame, or back from the help: no catching up
+            self.last = t
+        steps = int((t - self.last) / self.STEP)
+        self.last += steps * self.STEP
+        self.bounced = False
+        if self.kind == "dvd":
+            return self._dvd(steps, h, w, rect)
+        step = getattr(self, "_" + self.kind, None)
+        for _ in range(steps if step else 0):
+            step(h, w, rect)
+        return rect
+
+    def _dvd(self, steps, h, w, rect):
+        _, _, bh, bw = rect
+        top, left = max(0, h - bh), max(0, w - bw)
+        if self.pos is None:  # start where the clock was
+            self.pos = [float(rect[0]), float(rect[1])]
+        for _ in range(steps):
+            for i, limit in ((0, top), (1, left)):
+                self.pos[i] += self.vel[i]
+                if not 0 <= self.pos[i] <= limit:
+                    self.pos[i] = min(max(self.pos[i], 0), limit)
+                    self.vel[i] = -self.vel[i]
+                    self.bounced = True
+        self.pos = [min(max(self.pos[0], 0), top), min(max(self.pos[1], 0), left)]  # after a resize
+        return int(self.pos[0]), int(self.pos[1]), bh, bw
+
+    @staticmethod
+    def _near(rect, y, x):
+        """Whether (y, x) is on the clock or right next to it."""
+        ry, rx, bh, bw = rect
+        return ry - 1 <= y <= ry + bh and rx - 2 <= x < rx + bw + 2
+
+    def _matrix(self, h, w, rect):
+        if self.chars is None:  # start with the rain already falling
+            self.chars = [[random.choice(MATRIX_CHARS) for _ in range(w)] for _ in range(h)]
+            for x in range(0, w, 2):
+                if random.random() < 0.5:
+                    self.drops[x] = [random.uniform(0, h * 1.5), random.uniform(0.4, 1.2), random.randint(4, max(5, h * 2 // 3))]
+        for _ in range(w * h // 60 + 1):  # a few characters change in place
+            self.chars[random.randrange(h)][random.randrange(w)] = random.choice(MATRIX_CHARS)
+        for x in range(0, w, 2):  # every other column, as in the film
+            d = self.drops.get(x)
+            if d is None:
+                if random.random() < 0.03:
+                    self.drops[x] = [0.0, random.uniform(0.4, 1.2), random.randint(4, max(5, h * 2 // 3))]
+            else:
+                d[0] += d[1]
+                if d[0] - d[2] > h:
+                    del self.drops[x]
+
+    def _tubes(self, h, w, rect):
+        free = lambda y, x: not self._near(rect, y, x)
+        while len(self.heads) < 2:
+            for _ in range(50):
+                y, x = random.randrange(h), random.randrange(w)
+                if free(y, x): break
+            else:
+                return  # the clock fills the screen
+            self.heads.append([y, x, random.randrange(4), rainbow(round(random.random() * 90) / 90, (0, 0, 0))])
+        for head in list(self.heads):
+            for _ in range(2):
+                y, x, d, color = head
+                turns = [(d + 1) % 4, (d + 3) % 4]
+                random.shuffle(turns)
+                tries = (turns + [d]) if random.random() < 0.15 else [d] + turns
+                for nd in tries:
+                    ny, nx = (y + DY[nd]) % h, (x + DX[nd]) % w
+                    if free(ny, nx): break
+                else:
+                    self.heads.remove(head)  # boxed in: start a new one elsewhere
+                    break
+                self.tubes[(y, x)] = (TUBE[frozenset(((d + 2) % 4, nd))], color)
+                head[:3] = ny, nx, nd
+                self.tubes[(ny, nx)] = (TUBE[frozenset((nd, (nd + 2) % 4))], color)
+        if len(self.tubes) > h * w * 0.3:  # the screen is full of tubes: start over
+            self.tubes.clear()
+            self.heads.clear()
+
+    def _stars(self, h, w, rect):
+        want = max(8, w * h // 30)
+        while len(self.stars) < want:
+            self.stars.append([random.uniform(-1, 1), random.uniform(-1, 1), random.uniform(0.1, 1)])
+        for s in self.stars:
+            s[2] -= 0.025
+            y, x = self._star_at(s, h, w)
+            if s[2] <= 0.03 or not (0 <= y < h and 0 <= x < w):
+                s[:] = random.uniform(-1, 1), random.uniform(-1, 1), 1.0
+
+    @staticmethod
+    def _star_at(s, h, w):
+        return int(h / 2 + s[1] / s[2] * h * 0.25), int(w / 2 + s[0] / s[2] * w * 0.25)
+
+    def _fire(self, h, w, rect):
+        # two pixels a cell (drawn as ▀), and the white-hot source row just below the screen
+        fh = 2 * max(4, h * 2 // 5) + 1
+        if self.heat is None or len(self.heat) != fh:
+            self.heat = [[0] * w for _ in range(fh - 1)] + [[36] * w]
+        decay = max(1, round(110 / fh))  # the flames reach most of the way up
+        heat, bits = self.heat, random.getrandbits
+        for y in range(fh - 1):
+            src, row = heat[y + 1], heat[y]
+            for x in range(w):
+                r = bits(2)
+                row[min(w - 1, max(0, x - r + 1))] = max(0, src[x] - (r & 1) * decay)
+
+    def paint(self, grid, rect, t, fg, base):
+        """Draw the effect into grid around (or behind) the clock at rect."""
+        k, h, w = self.kind, len(grid), len(grid[0])
+        def put(y, x, c):  # a background color for this cell
+            ch, a = grid[y][x]
+            grid[y][x] = (ch, (a & ~BG_BITS) | bg_attr(c))
+        def draw(y, x, ch, c):  # a character in an empty cell away from the clock
+            if 0 <= y < h and 0 <= x < w and grid[y][x][0] == " " and not self._near(rect, y, x):
+                grid[y][x] = (ch, fg_attr(c))
+        if k in ("gradient", "flow", "rainbow"):
+            n = len(colors := backdrop_palette(k, fg, base))
+            if k == "rainbow":
+                at = lambda y, x: int((x / w * 0.8 + y / h * 0.4 - t / 15) % 1 * n) % n  # % 1 can give 1.0
+            elif k == "gradient":
+                at = lambda y, x: round((x / w * 0.6 + y / h * 0.4) * (n - 1))
+            else:
+                at = lambda y, x: round(abs(((x / w * 0.7 + y / h * 0.5 - t / 12) % 1) * 2 - 1) * (n - 1))
+            for y in range(h):
+                for x in range(w):
+                    put(y, x, colors[at(y, x)])
+        elif k == "fire" and self.heat:
+            rows = len(self.heat) // 2
+            for i in range(rows):
+                y = h - rows + i
+                if not 0 <= y < h:
+                    continue
+                for x, (up, down) in enumerate(zip(self.heat[2 * i][:w], self.heat[2 * i + 1][:w])):
+                    if not (up or down):
+                        continue
+                    ch, a = grid[y][x]
+                    if ch != " ":  # the clock: one color behind it
+                        put(y, x, fire_color(max(up, down), base))  # (not eased: the flames move on anyway)
+                    elif up:  # upper pixel in the character, lower one behind it
+                        grid[y][x] = ("▀", fg_attr(fire_color(up, base)) | bg_attr(fire_color(down, base)))
+                    else:  # only the lower pixel: leave the terminal's own background above it
+                        grid[y][x] = ("▄", fg_attr(fire_color(down, base)))
+        elif k == "matrix" and self.chars:
+            for x, (head, _, length) in self.drops.items():
+                for i in range(length):
+                    y = int(head) - i
+                    if 0 <= y < h and x < w:
+                        level = round((1 - i / length) * 7) / 7
+                        c = mix(fg, (255, 255, 255), 0.6) if i == 0 else mix(base, fg, 0.2 + 0.8 * level)
+                        draw(y, x, self.chars[y][x], c)
+        elif k == "tubes":
+            for (y, x), (ch, c) in self.tubes.items():
+                draw(y, x, ch, c)
+        elif k == "stars":
+            light = text_on(base)
+            for s in self.stars:
+                y, x = self._star_at(s, h, w)
+                z = s[2]
+                draw(y, x, "." if z > 0.7 else "+" if z > 0.35 else "*", mix(base, light, round((1.1 - z) * 4) / 4))
+
+
+def rgb_of(attr):
+    """The foreground RGB of a cell's attr."""
+    v = attr >> 9
+    return (v >> 16 & 255, v >> 8 & 255, v & 255)
 
 
 def fmt_clock(now, h12, secs=True):
@@ -1179,7 +1503,8 @@ def fmt_clock(now, h12, secs=True):
 
 
 def main(scr, spec, color, h12, anchor, simple=False, prefix=False, style="block", size=1,
-         noinput=False, mono=False, secs=True, blink=False, bg=None, only=False, effect="none"):
+         noinput=False, mono=False, secs=True, blink=False, bg=None, only=False, effect="none",
+         bgfx="none", align="center"):
     scr.bg = bg_rgb(bg) if bg else None
     # c / r pick any color but the background's own
     shown_colors = allowed(bg) if bg else COLORS
@@ -1191,6 +1516,9 @@ def main(scr, spec, color, h12, anchor, simple=False, prefix=False, style="block
     shown = size  # the size actually drawn, after shrinking to fit
     born = time.monotonic()
     nocount = False  # O hides the countdown (o hides the clock: only)
+    backdrop = Backdrop(bgfx)
+    own_color = color  # dvd recolors the clock at every bounce; this is the color to go back to
+    inverted = None  # after i: ((color, bg) before, (color, bg) after), so a second i restores exactly
     while True:
         keys = scr.keys(0.1)  # also paces the loop
         if noinput: keys = []  # ignore every key (read anyway, so none reach the shell); only Ctrl-C quits
@@ -1210,16 +1538,29 @@ def main(scr, spec, color, h12, anchor, simple=False, prefix=False, style="block
                 color = next(c for c in after + COLORS if c in shown_colors)
             if k == "r":
                 color = random.choice([c for c in shown_colors if c != color] or shown_colors)
-            if k in ("C", "R"):  # background: C steps through none + every color, R picks one
+            if k == "i":  # invert: the digit color and the background trade places
+                if inverted and inverted[1] == (color, bg):  # nothing changed since: exactly as before
+                    (color, bg), inverted = inverted[0], None
+                else:
+                    before = (color, bg)
+                    # without a background, the digits take black or white, whichever reads on it
+                    color, bg = bg or ("black" if text_on(bg_rgb(color)) == (0, 0, 0) else "white"), color
+                    inverted = (before, (color, bg))
+                own_color = color
+            if k in ("C", "R", "i"):  # background: C steps through none + every color, R picks one
                 if k == "C":
                     backs = [None] + COLORS  # from a custom background, C goes to the first color
                     bg = backs[(backs.index(bg) + 1) % len(backs) if bg in backs else 1]
-                else:
+                elif k == "R":
                     bg = random.choice([c for c in COLORS if c != bg])
                 scr.bg, scr.shape = (bg_rgb(bg) if bg else None), None  # every cell changes: redraw all
                 shown_colors = allowed(bg) if bg else COLORS
                 if bg and same_color(color, bg):  # the digits would vanish into it
                     color = most_readable(bg)
+                if bg and same_color(own_color, bg):
+                    own_color = most_readable(bg)
+            if k in ("c", "r"):  # a color picked by hand is the one to keep
+                own_color = color
             if k == "t": h12 = not h12
             if k == "T": prefix = not prefix  # T-HH:MM:SS
             # o / O hide the clock / the countdown, but never both: something stays on screen
@@ -1231,6 +1572,11 @@ def main(scr, spec, color, h12, anchor, simple=False, prefix=False, style="block
                 i = CYCLE.index(style) if style in CYCLE else CYCLE.index("braille")
                 style = CYCLE[(i + (1 if k == "s" else -1)) % len(CYCLE)]
             if k == "e": effect = EFFECTS[(EFFECTS.index(effect) + 1) % len(EFFECTS)]
+            if k == "B":
+                if bgfx == "dvd":
+                    color = own_color
+                bgfx = BG_EFFECTS[(BG_EFFECTS.index(bgfx) + 1) % len(BG_EFFECTS)]
+                backdrop, scr.shape = Backdrop(bgfx), None  # the whole screen changes: redraw all
             # step from the size on screen (which may be smaller than asked for),
             # and only grow if the next size fits, so the size asked for is the one seen
             if k in ("+", "=") and style not in FIXED:  # the FIGlet fonts have one size
@@ -1246,7 +1592,7 @@ def main(scr, spec, color, h12, anchor, simple=False, prefix=False, style="block
         grid = [[(" ", 0)] * w for _ in range(h)]
         if show_help:
             current = settings(style, size, shown, color, bg, effect, h12, secs, blink, anchor,
-                               not only, bool(spec) and not nocount, prefix)
+                               not only, bool(spec) and not nocount, prefix, bgfx, align)
             place(grid, help_lines(attr, current), (1, 1))
             scr.draw(grid)
             continue
@@ -1256,10 +1602,16 @@ def main(scr, spec, color, h12, anchor, simple=False, prefix=False, style="block
             if fits(lines): break
         else:
             lines = build(1, False)
-        place(grid, lines, anchor)
+        bh, bw = len(lines), max(len(l[0]) for l in lines)
+        rect = backdrop.advance(time.monotonic(), h, w, (*block_at(h, w, bh, bw, anchor), bh, bw))
+        if backdrop.bounced:  # dvd: a new color at every edge (from the next frame)
+            color = random.choice([c for c in shown_colors if c != color] or shown_colors)
+        place(grid, lines, anchor, rect[:2], align)
         if effect != "none":
             effect_colors(grid, effect, scr.bg, time.monotonic())
         if hint_on: hint(grid, anchor, attr)
+        if bgfx not in ("none", "dvd"):
+            backdrop.paint(grid, rect, time.monotonic(), fg_rgb(color, bg), scr.bg or (0, 0, 0))
         scr.draw(grid)
 
 
@@ -1321,7 +1673,7 @@ def frame(now, spec, fixed, h12, simple, prefix, style, size, attr, mono=False, 
     if spec is None:  # plain clock, no countdown
         if h12:  # AM/PM for the current time, right under the clock
             lines.append((now.strftime("%p"), attr | TEXT | DIM))
-        return lines
+        return scrambled(lines, style)
     left, until = countdown(now, spec, fixed, h12, secs)
     if only:
         pass  # the until line goes under the countdown instead
@@ -1339,20 +1691,25 @@ def frame(now, spec, fixed, h12, simple, prefix, style, size, attr, mono=False, 
         lines += [("", 0), (until, attr | TEXT | DIM)]
     if left == 0 and spec[0] == "rel" and not simple:
         lines += [("", 0), ("time's up!", attr | TEXT | BOLD | BLINK)]
-    return lines
+    return scrambled(lines, style)
 
 
-def styled_text(lines, color, bg, effect, colored):
+def scrambled(lines, style):
+    return [(scramble(text), *rest) for text, *rest in lines] if style == "scramble" else lines
+
+
+def styled_text(lines, color, bg, effect, colored, align="center"):
     """frame() lines drawn as text for --print with a style: in color through
     the same escape codes as the full screen when colored, else plain."""
     if not colored:  # no color to tell 3d's side faces apart: draw them shaded
         lines = [(t.replace(SIDE, "▓"), *rest) for t, *rest in lines]
     width = max(len(line[0]) for line in lines)
     grid = [[(" ", 0)] * width for _ in lines]
-    place(grid, lines, (0, 1))  # centered in a block exactly as wide: no margin
+    place(grid, lines, (0, 1), align=align)  # in a block exactly as wide: no margin
     if not colored:
         return "\n".join("".join(ch for ch, _ in row).rstrip() for row in grid)
     scr = Screen.__new__(Screen)  # only its color codes: no terminal setup
+    scr.codes = {}
     scr.bg, scr.truecolor = (bg_rgb(bg) if bg else None), os.environ.get("COLORTERM", "").lower() in ("truecolor", "24bit")
     scr.colors = Screen._colors()
     if effect != "none":
@@ -1371,7 +1728,7 @@ def styled_text(lines, color, bg, effect, colored):
 
 
 def print_lines(spec, h12, secs, prefix, simple, only, watch, style=None, size=1, color="cyan",
-                bg=None, effect="none", mono=False):
+                bg=None, effect="none", mono=False, align="center"):
     """--print: the time once and exit. --watch: again every second (every minute
     with hh:mm), right after the time changes, until Ctrl-C. Plain, it is one
     line; with a style, the big digits, redrawn in place on a terminal and
@@ -1390,7 +1747,7 @@ def print_lines(spec, h12, secs, prefix, simple, only, watch, style=None, size=1
             else:
                 lines = frame(now, spec, fixed, h12, simple, prefix, style, size, attr, mono, secs,
                               only=only, still=True)
-                block = styled_text(lines, color, bg, effect, colored)
+                block = styled_text(lines, color, bg, effect, colored, align)
                 if drawn and tty:
                     sys.stdout.write(f"\x1b[{drawn}F\x1b[J")  # back to the block's top, clear below
                 elif drawn:
@@ -1420,7 +1777,8 @@ def cli():
     args, color, h12, target, anchor, simple, prefix = sys.argv[1:], "cyan", False, None, "c", False, False
     style, size, noinput, mono = "block", 1, False, False
     style_set = False  # -s given: --print and --watch draw in that style
-    secs, blink, bg, only, effect = True, False, None, False, "none"
+    align, halign, valign = "center", None, None  # -A; --halign / --valign override one axis of -a
+    secs, blink, bg, only, effect, bgfx = True, False, None, False, "none", "none"
     output = None  # --print or --watch: plain lines on stdout, no full screen
     picked = False  # True for -c, "random" for -r
     while args:
@@ -1430,6 +1788,18 @@ def cli():
             color, picked = parse_color(args.pop(0)) if args else None, True
             if color is None:
                 sys.exit(color_error("-c", given))
+        elif a in ("-A", "--align"):
+            align = args.pop(0).lower() if args else ""
+            align = {"l": "left", "c": "center", "r": "right", "middle": "center"}.get(align, align)
+            if align not in ALIGNS:
+                sys.exit("tclock: --align takes left, center or right")
+        elif a in ("--halign", "--valign"):
+            v = args.pop(0).lower() if args else ""
+            table = HALIGN if a == "--halign" else VALIGN
+            if v not in table:
+                sys.exit(f"tclock: {a} takes " + ("left, center or right" if a == "--halign" else "top, middle or bottom"))
+            if a == "--halign": halign = table[v]
+            else: valign = table[v]
         elif a in ("-a", "--anchor"):
             if not args: print(__doc__); sys.exit(1)
             anchor = args.pop(0).lower()
@@ -1456,6 +1826,10 @@ def cli():
             effect = args.pop(0).lower() if args else ""
             if effect not in EFFECTS:
                 sys.exit(f"tclock: --effect takes {', '.join(EFFECTS)}")
+        elif a in ("-B", "--bg-effect"):
+            bgfx = args.pop(0).lower() if args else ""
+            if bgfx not in BG_EFFECTS:
+                sys.exit(f"tclock: --bg-effect takes {', '.join(BG_EFFECTS)}")
         elif a in ("-f", "--format"):
             fmt = args.pop(0).lower() if args else ""
             if fmt not in ("hh:mm:ss", "hh:mm", "hms", "hm"):
@@ -1474,6 +1848,8 @@ def cli():
         sys.exit(f"tclock: unknown style '{style}' (try: {' '.join(STYLES)})")
     if anchor not in ANCHORS:
         print(__doc__); sys.exit(1)
+    row, col = ANCHORS[anchor]
+    position = (row if valign is None else valign, col if halign is None else halign)
     if only and not target:
         sys.exit("tclock: --countdown-only needs a TARGET to count down to")
     if bg and not picked and same_color(color, bg):
@@ -1487,14 +1863,14 @@ def cli():
         elif picked == "random":
             color = random.choice([c for c in COLORS if not (bg and same_color(c, bg))])
         print_lines(spec, h12, secs, prefix, simple, only, output == "--watch",
-                    style if style_set and style != "text" else None, size, color, bg, effect, mono)
+                    style if style_set and style != "text" else None, size, color, bg, effect, mono, align)
         return
     if not (sys.stdin.isatty() and sys.stdout.isatty()):
         sys.exit("tclock: needs a terminal")
     try:
         with Screen() as scr:
-            main(scr, spec, color, h12, ANCHORS[anchor], simple, prefix, style, size, noinput, mono,
-                 secs, blink, bg, only, effect)
+            main(scr, spec, color, h12, position, simple, prefix, style, size, noinput, mono,
+                 secs, blink, bg, only, effect, bgfx, align)
     except KeyboardInterrupt:  # Ctrl-C: the only way out with --noinput
         pass
 

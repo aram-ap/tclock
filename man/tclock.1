@@ -3,10 +3,10 @@
 tclock \- terminal clock with an optional countdown to a target time
 .SH SYNOPSIS
 .B tclock
-[\fB\-12\fR|\fB\-24\fR] [\fB\-f\fR \fIFORMAT\fR] [\fB\-b\fR] [\fB\-c\fR \fICOLOR\fR|\fB\-r\fR] [\fB\-\-bg\fR \fICOLOR\fR] [\fB\-e\fR \fIEFFECT\fR] [\fB\-s\fR \fISTYLE\fR] [\fB\-z\fR \fISIZE\fR] [\fB\-a\fR \fIANCHOR\fR] [\fB\-o\fR] [\fB\-\-simple\fR] [\fB\-\-noinput\fR] [\fB\-\-mono\fR] [\fB\-T\fR] [\fITARGET\fR]
+[\fB\-12\fR|\fB\-24\fR] [\fB\-f\fR \fIFORMAT\fR] [\fB\-b\fR] [\fB\-c\fR \fICOLOR\fR|\fB\-r\fR] [\fB\-\-bg\fR \fICOLOR\fR] [\fB\-e\fR \fIEFFECT\fR] [\fB\-B\fR \fIEFFECT\fR] [\fB\-s\fR \fISTYLE\fR] [\fB\-z\fR \fISIZE\fR] [\fB\-a\fR \fIANCHOR\fR] [\fB\-\-halign\fR \fIH\fR] [\fB\-\-valign\fR \fIV\fR] [\fB\-A\fR \fIALIGN\fR] [\fB\-o\fR] [\fB\-\-simple\fR] [\fB\-\-noinput\fR] [\fB\-\-mono\fR] [\fB\-T\fR] [\fITARGET\fR]
 .br
 .B tclock
-\fB\-\-print\fR | \fB\-\-watch\fR [\fB\-12\fR|\fB\-24\fR] [\fB\-f\fR \fIFORMAT\fR] [\fB\-o\fR] [\fB\-\-simple\fR] [\fB\-T\fR] [\fB\-s\fR \fISTYLE\fR [\fB\-z\fR \fISIZE\fR] [\fB\-c\fR \fICOLOR\fR|\fB\-r\fR] [\fB\-\-bg\fR \fICOLOR\fR] [\fB\-e\fR \fIEFFECT\fR]] [\fITARGET\fR]
+\fB\-\-print\fR | \fB\-\-watch\fR [\fB\-12\fR|\fB\-24\fR] [\fB\-f\fR \fIFORMAT\fR] [\fB\-o\fR] [\fB\-\-simple\fR] [\fB\-T\fR] [\fB\-s\fR \fISTYLE\fR [\fB\-z\fR \fISIZE\fR] [\fB\-c\fR \fICOLOR\fR|\fB\-r\fR] [\fB\-\-bg\fR \fICOLOR\fR] [\fB\-e\fR \fIEFFECT\fR] [\fB\-A\fR \fIALIGN\fR]] [\fITARGET\fR]
 .br
 .B tclock
 \fB\-l\fR | \fB\-\-styles\fR | \fB\-h\fR | \fB\-v\fR
@@ -106,6 +106,22 @@ or
 See
 .BR EFFECTS .
 .TP
+.BI \-B ", " \-\-bg\-effect " EFFECT"
+Add a background effect behind or around the clock:
+.B none
+(the default),
+.BR gradient ,
+.BR flow ,
+.BR rainbow ,
+.BR matrix ,
+.BR tubes ,
+.BR stars ,
+.B fire
+or
+.BR dvd .
+See
+.BR "BACKGROUND EFFECTS" .
+.TP
 .BI \-s ", " \-\-style " STYLE"
 Choose how the digits are drawn. The default is
 .BR block .
@@ -127,6 +143,41 @@ Position the display on a 3x3 grid. The default is
 .B c
 (centered). See
 .BR ANCHORS .
+.TP
+.BI \-\-halign " H"
+Set the horizontal position on its own:
+.BR left ,
+.B center
+or
+.BR right .
+It overrides only that half of
+.BR \-a .
+.TP
+.BI \-\-valign " V"
+Set the vertical position on its own:
+.BR top ,
+.B middle
+or
+.BR bottom .
+It overrides only that half of
+.BR \-a ,
+so
+.B "\-a br \-\-valign top"
+is top-right.
+.TP
+.BI \-A ", " \-\-align " ALIGN"
+Line up the lines within the display:
+.BR left ,
+.B center
+(the default) or
+.BR right ,
+so the clock, the labels and the countdown share a left or right edge. Also
+applies to
+.B \-\-print
+and
+.B \-\-watch
+with
+.BR \-s .
 .TP
 .B \-\-simple
 Strip the extras: show just the clock, plus the countdown if a
@@ -224,7 +275,7 @@ None of these work with
 .BR \-\-noinput .
 .TP
 .B ?
-Show or hide a list of all the keys, with a bar showing the current style, size, colors, effect, format, blink setting and position. For the first 5 seconds after startup a dim "? help" reminder is shown in the bottom-left corner (top-left when the display is anchored at the bottom).
+Show or hide a list of all the keys, with a bar showing the current style, size, colors, effects, format, blink setting and position. For the first 5 seconds after startup a dim "? help" reminder is shown in the bottom-left corner (top-left when the display is anchored at the bottom).
 .TP
 .B q
 Quit (Esc also works).
@@ -242,6 +293,13 @@ terminal's own background).
 .TP
 .B R
 Switch to a random background color.
+.TP
+.B i
+Invert the colors: the digit color and the background trade places. Without a
+background, the old digit color becomes the background and the digits turn
+black or white, whichever reads better on it. Pressing
+.B i
+again restores the colors from before, unless they were changed in between.
 .TP
 .B t
 Toggle between 12-hour and 24-hour display.
@@ -282,6 +340,10 @@ skip
 .TP
 .B e
 Cycle the color effect: none, gradient, rainbow.
+.TP
+.B B
+Cycle the background effect: none, gradient, flow, rainbow, matrix, tubes,
+stars, fire, dvd.
 .TP
 .BR + " / " \-
 Make the digits bigger or smaller, stepping from the size on screen.
@@ -375,6 +437,10 @@ When a digit changes, its card is shown mid-turn for a moment.
 A word clock ("IT'S TWENTY PAST EIGHT"), to the nearest five minutes. The
 countdown stays in digits.
 .TP
+.B scramble
+The block shapes filled with random letters, digits and symbols, new every
+frame.
+.TP
 .B blocks
 Soft-edged digits shaded with light, medium and dark shade blocks, with a
 floor shadow. Drawn at one size.
@@ -402,7 +468,8 @@ second never moves the rest of the display.
 .TP
 .B gradient
 Each block of digits fades from the digit color at the top toward the
-background at the bottom, never below 3:1 contrast.
+background at the bottom, never below 3:1 contrast. The fade is blended in
+OKLab, so its steps look even.
 .TP
 .B rainbow
 The hues sweep across the digits and drift slowly; on a background, each hue
@@ -410,6 +477,43 @@ is lightened or darkened to keep 3:1 contrast.
 .PP
 Labels and the help keep the plain digit color. Effects look smoothest on a
 24-bit color terminal.
+.SH BACKGROUND EFFECTS
+.TP
+.B gradient
+Two tints of the digit color, from corner to corner.
+.TP
+.B flow
+The same two tints in bands that drift slowly across the screen.
+.TP
+.B rainbow
+Soft bands of every hue at one lightness, drifting.
+.TP
+.B matrix
+Falling streams of characters in the digit color.
+.TP
+.B tubes
+Pipes of random colors that grow across the screen, then start over.
+.TP
+.B stars
+A starfield, flying out from the middle of the screen.
+.TP
+.B fire
+Flames along the bottom of the screen.
+.TP
+.B dvd
+The clock bounces around the screen, taking a new color at every edge.
+.PP
+The gradients are blended in OKLab, so their steps look even. matrix, tubes
+and stars keep clear of the clock; behind the digits, gradients and fire are
+softened wherever the digits would drop below 3:1 contrast. The colored
+effects assume a dark terminal unless
+.B \-\-bg
+is given.
+.B \-\-print
+and
+.B \-\-watch
+ignore
+.BR \-B .
 .SH COLORS
 Named colors are fixed 256-color palette entries, so the terminal theme does not
 change them.
@@ -494,6 +598,7 @@ tclock \-\-bg white \-s dots
 tclock +2d
 tclock \-\-simple \-01:30:00
 tclock \-s text \-e rainbow
+tclock \-B fire \-s blocks
 tclock \-\-print \-o 17:00
 tclock \-\-watch \-f hh:mm
 tclock \-\-print \-s blocks

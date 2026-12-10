@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Generate docs/styles.svg and docs/colors.svg for the README.
+"""Generate docs/styles.svg, docs/colors.svg and docs/backgrounds.svg for the README.
 
 Every character is drawn as shapes (rectangles, circles, lines), not as text in
 a font, so the images look the same in every browser: many fonts lack the block,
@@ -189,7 +189,7 @@ def styles_svg():
     """Every style showing 12:34, two columns, name under each."""
     names, cols, gap = T.STYLES, 3, 3
     lines_for = lambda n: ([r for line in T.word_time(datetime(2026, 1, 1, 12, 34)) for r in T.render(line, n, 1, True)]
-                           if n == "words" else T.render("12:34", n))
+                           if n == "words" else [T.scramble(r) for r in T.render("12:34", n)])
     tiles = [(n, [(r, T.fg_attr((0, 255, 255)), T.DIM_CHARS.get(n, "")) for r in lines_for(n)]) for n in names]
     tw = max(len(l[0][0]) for _, l in tiles) + 6
     th = max(len(l) for _, l in tiles) + gap
@@ -237,9 +237,65 @@ def colors_svg():
     return svg(W, H, "\n".join(body), "tclock color examples: digit colors, backgrounds and styles")
 
 
+def grid_svg(grid, x0, y0, fg, base):
+    """SVG for a tclock screen grid: each cell's background (runs of one color as
+    one rectangle), then its character in its own color."""
+    out, rgb = [], lambda v: (v >> 16 & 255, v >> 8 & 255, v & 255)
+    _, _, label = colors_for(fg, None)
+    for y, row in enumerate(grid):
+        x = 0
+        while x < len(row):
+            a = row[x][1]
+            if not a & T.HAS_BG:
+                x += 1
+                continue
+            n = 1
+            while x + n < len(row) and row[x + n][1] >> 34 == a >> 34 and row[x + n][1] & T.HAS_BG:
+                n += 1
+            out.append(f'<rect x="{x0 + x * CW}" y="{y0 + y * CH}" width="{n * CW}" height="{CH}" fill="{hexc(rgb(a >> 34))}" shape-rendering="crispEdges"/>')
+            x += n
+        for x, (ch, a) in enumerate(row):
+            if ch != " ":
+                c = rgb(a >> 9) if a & T.HAS_FG and not a & T.TEXT else label if a & T.TEXT else TERM_FG
+                if a & T.DIM and not a & T.TEXT:
+                    c = blend(c, base, 0.5)
+                out.append(cell(ch, x0 + x * CW, y0 + y * CH, c))
+    return "".join(out) + flush()
+
+
+def backgrounds_svg():
+    """Each background effect (-B) a few seconds in, on a small screen."""
+    import random
+    now, fg, base = datetime(2026, 12, 10, 12, 34, 56), (0, 255, 255), (0, 0, 0)
+    h, w, cols = 15, 60, 2
+    tiles = []
+    for fx in T.BG_EFFECTS[1:]:
+        random.seed(fx)  # the same picture every time
+        lines = T.frame(now, None, None, False, False, False, "small", 1, T.fg_attr(fg))
+        bh, bw = len(lines), max(len(l[0]) for l in lines)
+        b, rect = T.Backdrop(fx), (*T.block_at(h, w, bh, bw, (1, 1)), bh, bw)
+        for k in range(1, 41 if fx != "dvd" else 9):
+            r = b.advance(k * T.Backdrop.STEP, h, w, rect)
+        grid = [[(" ", 0)] * w for _ in range(h)]
+        T.place(grid, lines, (1, 1), r[:2])
+        if fx != "dvd":
+            b.paint(grid, r, 4.0, fg, base)
+        tiles.append((fx, grid))
+    rows = -(-len(tiles) // cols)
+    tw, th = w * CW, h * CH + CH * 2
+    W, H = cols * tw + (cols + 1) * CW, rows * th + (rows + 1) * CW
+    body = [f'<rect width="100%" height="100%" rx="8" fill="#0b0f14"/>']
+    for k, (fx, grid) in enumerate(tiles):
+        x, y = CW + k % cols * (tw + CW), CW + k // cols * (th + CW)
+        body.append(f'<rect x="{x}" y="{y}" width="{tw}" height="{th}" rx="6" fill="{hexc(base)}"/>')
+        body.append(grid_svg(grid, x, y + CH // 2, fg, base))
+        body.append(caption(f"-B {fx}", x + tw / 2, y + th - 10))
+    return svg(W, H, "\n".join(body), "tclock's background effects: " + ", ".join(T.BG_EFFECTS[1:]))
+
+
 if __name__ == "__main__":
     here = os.path.dirname(os.path.abspath(__file__))
-    for name, make in (("styles.svg", styles_svg), ("colors.svg", colors_svg)):
+    for name, make in (("styles.svg", styles_svg), ("colors.svg", colors_svg), ("backgrounds.svg", backgrounds_svg)):
         path = os.path.join(here, name)
         open(path, "w").write(make())
         print("wrote", path)

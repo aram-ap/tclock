@@ -91,10 +91,10 @@ This installs the script to `$PREFIX/bin` and the man page to
 ## Usage
 
 ```
-tclock [-12|-24] [-f FORMAT] [-b] [-c COLOR|-r] [--bg COLOR] [-e EFFECT] [-s STYLE]
-       [-z SIZE] [-a ANCHOR] [-o] [--simple] [--noinput] [--mono] [-T] [TARGET]
+tclock [-12|-24] [-f FORMAT] [-b] [-c COLOR|-r] [--bg COLOR] [-e EFFECT] [-B EFFECT]
+       [-s STYLE] [-z SIZE] [-a ANCHOR] [--halign H] [--valign V] [-A ALIGN] [-o] [--simple] [--noinput] [--mono] [-T] [TARGET]
 tclock --print | --watch [-12|-24] [-f FORMAT] [-o] [--simple] [-T]
-                         [-s STYLE [-z SIZE] [-c COLOR|-r] [--bg COLOR] [-e EFFECT]] [TARGET]
+                         [-s STYLE [-z SIZE] [-c COLOR|-r] [--bg COLOR] [-e EFFECT] [-A ALIGN]] [TARGET]
 tclock -l | --styles | -h | -v
 ```
 
@@ -116,10 +116,14 @@ tclock -l | --styles | -h | -v
 | `-r`       | start with a random color (a later `-c` overrides it) |
 | `--bg COLOR` | fill the screen with a background color, in the same forms as `-c`. See [Backgrounds](#backgrounds) |
 | `-e EFFECT`, `--effect EFFECT` | color effect: `none` (the default), `gradient` or `rainbow`. See [Effects](#effects) |
+| `-B EFFECT`, `--bg-effect EFFECT` | background effect: `none` (the default), `gradient`, `flow`, `rainbow`, `matrix`, `tubes`, `stars`, `fire` or `dvd`. See [Background effects](#background-effects) |
 | `-o`, `--countdown-only` | show only the countdown (and its `until` line), not the clock. Needs a target |
 | `-s STYLE` | digit style, see [Styles](#styles) (default `block`) |
 | `-z SIZE`, `--size SIZE` | digit size from 1 (the default) to 8; shrinks to fit the terminal. The FIGlet styles have one size |
 | `-a ANCHOR`| screen position, see below (default `c`)       |
+| `--halign H` | horizontal screen position on its own: `left`, `center` or `right`. Overrides only that half of `-a` |
+| `--valign V` | vertical screen position on its own: `top`, `middle` or `bottom`. Overrides only that half of `-a`, so `-a br --valign top` is top-right |
+| `-A ALIGN`, `--align ALIGN` | how the lines line up within the display: `left`, `center` (the default) or `right`. The clock, the labels and the countdown then share a left or right edge. Works with `--print -s` too |
 | `--simple` | no extras: just the clock, plus the countdown if you give a target. No `until` label, `? help` reminder or "time's up!" |
 | `--noinput` | ignore the keyboard: no keys work and there's no `?` help or reminder. Quit with Ctrl-C. Handy for a clock in a status pane or on a shared screen |
 | `--mono`   | give hour digits a fixed width (the old behavior). By default they're trimmed to their ink, so a leading `1` doesn't leave a blank gap that pushes the clock off its anchor |
@@ -131,7 +135,7 @@ tclock -l | --styles | -h | -v
 | `-h`       | show help                                       |
 | `-v`       | show version                                    |
 
-Keys while running: `?` shows all the keys and a bar with the current settings (a "? help" reminder shows for the first 5 seconds), `q` (or Esc) quits, `c` cycles colors, `r` picks a random color, `C` steps through background colors (starting with none) and `R` picks a random one, `t` toggles 12h/24h, `T` toggles the `T-` before the countdown, `o` and `O` show or hide the clock and the countdown (one of them always stays), `f` toggles `hh:mm:ss`/`hh:mm`, `b` toggles the blinking seconds colon, `s` and `S` step to the next and previous digit style, `e` cycles the color effects, `+` and `-` make the digits bigger or smaller (`=` and `_` work too), `1`-`9` move the display (laid out like a numpad), and the arrow keys move it one step at a time.
+Keys while running: `?` shows all the keys and a bar with the current settings (a "? help" reminder shows for the first 5 seconds), `q` (or Esc) quits, `c` cycles colors, `r` picks a random color, `C` steps through background colors (starting with none) and `R` picks a random one, `i` inverts the colors (swaps the digit and background colors; pressed again, it puts them back), `t` toggles 12h/24h, `T` toggles the `T-` before the countdown, `o` and `O` show or hide the clock and the countdown (one of them always stays), `f` toggles `hh:mm:ss`/`hh:mm`, `b` toggles the blinking seconds colon, `s` and `S` step to the next and previous digit style, `e` cycles the color effects, `B` cycles the background effects, `+` and `-` make the digits bigger or smaller (`=` and `_` work too), `1`-`9` move the display (laid out like a numpad), and the arrow keys move it one step at a time.
 
 ### Examples
 
@@ -153,6 +157,8 @@ tclock --bg white -s dots   # dark digits on a white screen
 tclock +2d                  # two days, shown as 48:00:00
 tclock -r --simple -01:30:00  # random color, 1h30m timer
 tclock -s text -e rainbow   # the time as plain characters, in moving colors
+tclock -B fire -s blocks    # shaded digits over flames
+tclock -B dvd               # bounces around the screen like an old DVD player
 tclock --print -o 17:00     # one line for a script: 08:29:12 until 17:00:00
 tclock --watch -f hh:mm     # a line every minute, for a status bar
 tclock --print -s blocks    # the time in big digits, printed once into the scrollback
@@ -195,7 +201,7 @@ the "? help" reminder shows in the top-left corner instead of the bottom-left.
 
 ## Styles
 
-![tclock's 25 digit styles, each showing 12:34](docs/styles.svg)
+![tclock's 27 digit styles, each showing 12:34](docs/styles.svg)
 
 `-s` picks how the digits are drawn. While tclock runs, `s` steps to the next
 style and `S` (Shift-s) to the previous one. `--styles` lists them.
@@ -223,6 +229,7 @@ second never moves the rest of the display.
 | `lcd`     | seven-segment digits from heavy box-drawing lines            |
 | `flip`    | a split-flap display: each digit on a card with a fold across the middle; when a digit changes, its card is caught mid-turn for a moment |
 | `words`   | a word clock: "IT'S TWENTY PAST EIGHT", to the nearest five minutes. The countdown stays in digits |
+| `scramble` | the block shapes filled with random letters, digits and symbols, new every frame |
 | `ascii`   | FIGlet's "standard" font, plain ASCII                        |
 | `mini`    | FIGlet's "mini" font, 3 rows tall, plain ASCII               |
 | `slant`   | FIGlet's "slant" font, plain ASCII                           |
@@ -358,6 +365,13 @@ words
     █▀▀ █▀█ ▀▀█  █      █ █ █ ▀█ █▀
     ▀   ▀ ▀ ▀▀▀  ▀      ▀▀▀ ▀  ▀ ▀▀▀
 
+scramble
+    2i      )A0`Z]  tQ;-_$
+    RX  n!      zZ      C}
+    >l      .I$#$t  f"Qx<W
+    }$  d=  Y`          g>
+    M>      w=[F#V  hs-8q}
+
 ascii
      _       ____     _____
     / |  _  |___ \   |___ /
@@ -456,12 +470,35 @@ gave a hex color.
 `-e` (or `e` while running) adds a color effect to the digits:
 
 - `gradient`: each block of digits fades from the digit color at the top
-  toward the background at the bottom, but never below 3:1 contrast.
+  toward the background at the bottom, but never below 3:1 contrast. The fade
+  is blended in OKLab, so its steps look even.
 - `rainbow`: the hues sweep across the digits and drift slowly. On a
   background, each hue is lightened or darkened to stay at 3:1 contrast.
 
 Labels and the help keep the plain digit color. Effects look smoothest on a
 24-bit color terminal; on 256 colors the shades come in steps.
+
+### Background effects
+
+![tclock's background effects: gradient, flow, rainbow, matrix, tubes, stars, fire and dvd](docs/backgrounds.svg)
+
+`-B` (or `B` while running) adds an effect behind or around the clock:
+
+- `gradient`: two tints of the digit color, from corner to corner.
+- `flow`: the same two tints in bands that drift slowly across the screen.
+- `rainbow`: soft bands of every hue at one lightness, drifting.
+- `matrix`: falling streams of characters in the digit color.
+- `tubes`: pipes of random colors that grow across the screen, then start over.
+- `stars`: a starfield, flying out from the middle of the screen.
+- `fire`: flames along the bottom of the screen.
+- `dvd`: the clock bounces around the screen, taking a new color at every edge.
+
+The gradients are blended in [OKLab](https://bottosson.github.io/posts/oklab/),
+so their steps look even and they don't go muddy in the middle. matrix, tubes
+and stars keep clear of the clock. Behind the digits, gradients and fire are
+softened wherever the digits would drop below 3:1 contrast. The colored effects
+assume a dark terminal unless you give `--bg`, and look best on a 24-bit color
+terminal. `--print` and `--watch` ignore `-B`.
 
 ### Backgrounds
 
@@ -474,7 +511,9 @@ different colors work together (white on cyan, cyan on white):
   as given, even if it matches the background.
 - `c` and `r` skip only the background's own color.
 - `C` and `R` change the background while tclock runs (`C` includes "none", the
-  terminal's own). If the new background is the digits' own color, they switch
+  terminal's own). `i` swaps the digit and background colors; without a
+  background, the digits turn black or white, whichever reads better on their
+  old color. Pressing `i` again restores the colors from before. If the new background is the digits' own color, they switch
   to the color that stands out most.
 - "The same color" means the same named color, or a hex color close enough to
   look identical (`#ff8800` on `orange`).
