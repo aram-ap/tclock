@@ -782,6 +782,14 @@ def frame(now, spec, fixed, h12, simple, prefix, style, size, attr, mono=False, 
     return lines
 
 
+def color_error(opt, args):
+    msg = f"tclock: {opt} takes a color name (see -l), #rrggbb, #rgb or rgb(r, g, b)"
+    if not args:  # nothing after it: most likely an unquoted # that the shell took as a comment
+        msg += (f"\n  a # starts a comment in most shells, so quote it ({opt} '#d8ded1')"
+                f" or leave it off ({opt} d8ded1)")
+    return msg
+
+
 def cli():
     args, color, h12, target, anchor, simple, prefix = sys.argv[1:], "cyan", False, None, "c", False, False
     style, size, noinput, mono = "block", 1, False, False
@@ -792,7 +800,7 @@ def cli():
         if a == "-c":
             color, picked = parse_color(args.pop(0)) if args else None, True
             if color is None:
-                sys.exit("tclock: -c takes a color name (see -l), #rrggbb, #rgb or rgb(r, g, b)")
+                sys.exit(color_error("-c", args))
         elif a in ("-a", "--anchor"):
             if not args: print(__doc__); sys.exit(1)
             anchor = args.pop(0).lower()
@@ -811,7 +819,7 @@ def cli():
         elif a == "--bg":
             bg = parse_color(args.pop(0)) if args else None
             if bg is None:
-                sys.exit("tclock: --bg takes a color name (see -l), #rrggbb, #rgb or rgb(r, g, b)")
+                sys.exit(color_error("--bg", args))
         elif a in ("-o", "--countdown-only"): only = True
         elif a in ("-f", "--format"):
             fmt = args.pop(0).lower() if args else ""
