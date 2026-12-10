@@ -2092,6 +2092,11 @@ def system_12h():
     -24: macOS's 24-hour switch (else its region), KDE Plasma's clock widget,
     GNOME's clock format, else the locale's time format (LC_TIME)."""
     if sys.platform == "darwin":
+        # the system's own date formatter: the "j" template is the hour the user's settings call for
+        fmt = _run("osascript", "-l", "JavaScript", "-e", 'ObjC.import("Foundation"); ObjC.unwrap($.NSDateFormatter.'
+                   'dateFormatFromTemplateOptionsLocale("j", 0, $.NSLocale.currentLocale))')
+        if fmt:
+            return any(c in fmt for c in "hK")
         if _run("defaults", "read", "-g", "AppleICUForce24HourTime") == "1":
             return False
         if _run("defaults", "read", "-g", "AppleICUForce12HourTime") == "1":
