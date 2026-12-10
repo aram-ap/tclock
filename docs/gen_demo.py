@@ -10,7 +10,7 @@ FG, DIM, BG = "#00ffff", "#9aa5b1", "#111820"
 
 now, left, until = "08:30:00", "03:00:00", "until 11:30:00"
 clock, count = tclock.render(now), tclock.render(left)
-cols = max(len(clock[0]), len(until))
+cols = max(len(clock[0]), len(count[0]), len(until))
 rows = 5 + 1 + 1 + 1 + 5
 W, H = (cols + 2 * PAD) * CW, (rows + 2 * PAD) * CH
 out = [f'<svg xmlns="http://www.w3.org/2000/svg" width="{W}" height="{H}" viewBox="0 0 {W} {H}" '
@@ -19,6 +19,7 @@ out = [f'<svg xmlns="http://www.w3.org/2000/svg" width="{W}" height="{H}" viewBo
        f'<g fill="{FG}" shape-rendering="crispEdges">']
 
 def blocks(lines, row0):
+    off = (cols - len(lines[0])) // 2  # center each block
     for dy, line in enumerate(lines):
         x = 0
         while x < len(line):
@@ -26,7 +27,7 @@ def blocks(lines, row0):
                 n = 1
                 while x + n < len(line) and line[x + n] == "█":
                     n += 1
-                out.append(f'<rect x="{(PAD + x) * CW}" y="{(PAD + row0 + dy) * CH}" width="{n * CW}" height="{CH}"/>')
+                out.append(f'<rect x="{(PAD + off + x) * CW}" y="{(PAD + row0 + dy) * CH}" width="{n * CW}" height="{CH}"/>')
                 x += n
             else:
                 x += 1

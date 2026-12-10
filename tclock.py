@@ -1,19 +1,24 @@
 #!/usr/bin/env python3
 """tclock: tty-clock style clock, with an optional countdown to a target time underneath.
 
-usage: tclock [-12|-24] [-c COLOR] [-a ANCHOR] [TARGET]     e.g. tclock 11:30am | tclock 17:00 | tclock +90m
+usage: tclock [-12|-24] [-c COLOR|-r] [-a ANCHOR] [--simple] [-T] [TARGET]     e.g. tclock 11:30am | tclock 17:00 | tclock +90m
   TARGET  optional; without it, just the clock is shown.
-          HH:MM, HH:MM:SS, 11:30am/pm, or +90m / +1h30m / +45s (relative)
+          HH:MM, HH:MM:SS, 11:30am/pm; or relative: +90m, +1h30m, +45s, +2d
+          (days count as hours), or -HH:MM:SS / -HH:MM (e.g. -01:30:00)
   -12     12-hour display (AM/PM);  -t is an alias
   -24     24-hour display (default)
   -c      color name (default cyan); run with -l to list them
+  -r      start with a random color (the r key picks another)
   -a      position: tl tc tr / ml c mr / bl bc br (default c = centered);
           also top-left, top, right, bottom-right, center, etc.
+  --simple  no extras: just the clock (and the countdown, if TARGET is given);
+            no "until" label, no "? help" hint, no "time's up!"
+  -T      draw the countdown as T-HH:MM:SS (long form: --use-t)
   -l      list colors;  -v  version
-Keys: ? show all keys, q quit, c cycle color, t toggle 12h/24h,
+Keys: ? show all keys, q quit, c cycle color, r random color, t toggle 12h/24h,
       1-9 move like a numpad (7 top-left, 5 center, 3 bottom-right).
 """
-import curses, re, sys, time
+import curses, random, re, sys, time
 from datetime import datetime, timedelta
 
 DIGITS = {
@@ -28,6 +33,8 @@ DIGITS = {
     "8": ["███", "█ █", "███", "█ █", "███"],
     "9": ["███", "█ █", "███", "  █", "███"],
     ":": [" ", "█", " ", "█", " "],
+    "T": ["███", " █ ", " █ ", " █ ", " █ "],
+    "-": ["  ", "  ", "██", "  ", "  "],
     " ": ["   "] * 5,
 }
 X256 = dict(  # 256-color cube indices; ignore the terminal theme's ANSI palette
@@ -54,16 +61,24 @@ NUMPAD = {  # keys 1-9 pick an anchor, laid out like a numeric keypad
     "4": (1, 0), "5": (1, 1), "6": (1, 2),
     "1": (2, 0), "2": (2, 1), "3": (2, 2),
 }
-HINT_SECONDS = 10  # the "? help" reminder disappears after this long
+HINT_SECONDS = 5  # the "? help" reminder disappears after this long
 XSCALE = 2  # columns per glyph pixel; terminal cells are tall, so widen
 COLORS = list(X256)
+# "r" / -r pick from these; "black" is left out because it vanishes on dark backgrounds
+RANDOM_POOL = [c for c in COLORS if c != "black"]
 
 
 def parse_target(s):
     s = s.strip().lower()
-    m = re.fullmatch(r"\+(?:(\d+)h)?(?:(\d+)m)?(?:(\d+)s)?", s)
+    # +1d12h30m15s: a duration from now (days are folded into hours when shown)
+    m = re.fullmatch(r"\+(?:(\d+)d)?(?:(\d+)h)?(?:(\d+)m)?(?:(\d+)s)?", s)
     if m and any(m.groups()):
-        h, mi, se = (int(x or 0) for x in m.groups())
+        d, h, mi, se = (int(x or 0) for x in m.groups())
+        return ("rel", timedelta(days=d, hours=h, minutes=mi, seconds=se), s)
+    # -HH:MM:SS or -HH:MM (optionally t-HH:MM:SS): a duration written like the display
+    m = re.fullmatch(r"t?-(\d+):(\d{2})(?::(\d{2}))?", s)
+    if m:
+        h, mi, se = int(m[1]), int(m[2]), int(m[3] or 0)
         return ("rel", timedelta(hours=h, minutes=mi, seconds=se), s)
     m = re.fullmatch(r"(\d{1,2})(?::(\d{2}))?(?::(\d{2}))?\s*(am|pm)?", s)
     if not m:
@@ -112,6 +127,7 @@ def place(scr, lines, anchor):
 HELP = [
     ("q / Esc", "quit"),
     ("c", "cycle color"),
+    ("r", "random color"),
     ("t", "toggle 12h / 24h"),
     ("1-9", "move, like a numpad:"),
     ("", "7 8 9 = top    left / center / right"),
@@ -138,7 +154,14 @@ def hint(scr):
         pass
 
 
-def main(scr, spec, color, h12, anchor):
+def fmt_clock(now, h12):
+    """24h: 08:30:00. 12h: 8:30:00 (no leading zero; AM/PM is drawn separately)."""
+    if h12:
+        return f"{now.hour % 12 or 12}:{now:%M:%S}"
+    return now.strftime("%H:%M:%S")
+
+
+def main(scr, spec, color, h12, anchor, simple=False, prefix=False):
     curses.curs_set(0)
     curses.use_default_colors()
     ci = COLORS.index(color)
@@ -157,10 +180,11 @@ def main(scr, spec, color, h12, anchor):
         elif k in (ord("q"), 27): return
         if k == ord("?"): show_help = not show_help
         if k == ord("c"): ci = (ci + 1) % len(COLORS)
+        if k == ord("r"): ci = COLORS.index(random.choice([c for c in RANDOM_POOL if c != COLORS[ci]]))
         if k == ord("t"): h12 = not h12
         if 0 <= k < 256 and chr(k) in NUMPAD: anchor = NUMPAD[chr(k)]
         now = datetime.now()
-        hint_on = time.monotonic() - born < HINT_SECONDS
+        hint_on = not simple and time.monotonic() - born < HINT_SECONDS
         key = (now.second, k, ci, h12, anchor, show_help, hint_on, scr.getmaxyx())
         if key == last and k == -1: continue
         last = key
@@ -170,11 +194,10 @@ def main(scr, spec, color, h12, anchor):
             place(scr, help_lines(attr), (1, 1))
             scr.refresh()
             continue
-        clock = now.strftime("%I:%M:%S" if h12 else "%H:%M:%S")
-        lines = [(r, attr) for r in render(clock)]
+        lines = [(r, attr) for r in render(fmt_clock(now, h12))]
         if spec is None:  # plain clock, no countdown
-            if h12:
-                lines += [("", 0), (now.strftime("%p"), curses.A_DIM)]
+            if h12:  # AM/PM for the current time, right under the clock
+                lines.append((now.strftime("%p"), curses.A_DIM))
             place(scr, lines, anchor)
             if hint_on: hint(scr)
             scr.refresh()
@@ -186,9 +209,19 @@ def main(scr, spec, color, h12, anchor):
         hh, rem = divmod(left, 3600)
         mm, ss = divmod(rem, 60)
         until = f"until {target.strftime('%-I:%M:%S %p' if h12 else '%H:%M:%S')}"
-        lines += [("", 0), (f"{now.strftime('%p')} · {until}" if h12 else until, curses.A_DIM), ("", 0)]
-        lines += [(r, attr | curses.A_BOLD) for r in render(f"{hh:02d}:{mm:02d}:{ss:02d}")]
-        if left == 0 and spec[0] == "rel":
+        if simple:  # just the two clocks, no labels
+            if h12:
+                lines.append((now.strftime("%p"), curses.A_DIM))
+            lines.append(("", 0))
+        else:
+            label = f"{now.strftime('%p')} · {until}" if h12 else until  # AM/PM for now, then the target
+            lines += [("", 0), (label, curses.A_DIM), ("", 0)]
+        left_s = f"{hh}:{mm:02d}:{ss:02d}" if h12 else f"{hh:02d}:{mm:02d}:{ss:02d}"
+        cd = render("T-" + left_s if prefix else left_s)
+        if prefix and len(cd[0]) + 2 > scr.getmaxyx()[1]:  # too narrow for the T- prefix: drop it
+            cd = render(left_s)
+        lines += [(r, attr | curses.A_BOLD) for r in cd]
+        if left == 0 and spec[0] == "rel" and not simple:
             lines += [("", 0), ("time's up!", curses.A_BOLD | curses.A_BLINK)]
         place(scr, lines, anchor)
         if hint_on: hint(scr)
@@ -196,7 +229,7 @@ def main(scr, spec, color, h12, anchor):
 
 
 def cli():
-    args, color, h12, target, anchor = sys.argv[1:], "cyan", False, None, "c"
+    args, color, h12, target, anchor, simple, prefix = sys.argv[1:], "cyan", False, None, "c", False, False
     while args:
         a = args.pop(0)
         if a == "-c":
@@ -205,8 +238,11 @@ def cli():
         elif a in ("-a", "--anchor"):
             if not args: print(__doc__); sys.exit(1)
             anchor = args.pop(0).lower()
+        elif a == "--simple": simple = True
+        elif a in ("--use-t", "-T"): prefix = True
         elif a in ("-12", "-t"): h12 = True
         elif a == "-24": h12 = False
+        elif a == "-r": color = random.choice(RANDOM_POOL)
         elif a in ("-v", "--version"): print("tclock", VERSION); sys.exit()
         elif a == "-l": print(*COLORS); sys.exit()
         elif a in ("-h", "--help"): print(__doc__); sys.exit()
@@ -214,7 +250,8 @@ def cli():
     anchor = ANCHOR_ALIASES.get(anchor, anchor)
     if color not in COLORS or anchor not in ANCHORS:
         print(__doc__); sys.exit(1)
-    curses.wrapper(main, parse_target(target) if target else None, color, h12, ANCHORS[anchor])
+    spec = parse_target(target) if target else None
+    curses.wrapper(main, spec, color, h12, ANCHORS[anchor], simple, prefix)
 
 
 if __name__ == "__main__":

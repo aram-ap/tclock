@@ -3,7 +3,7 @@
 tclock \- terminal clock with an optional countdown to a target time
 .SH SYNOPSIS
 .B tclock
-[\fB\-12\fR|\fB\-24\fR] [\fB\-c\fR \fICOLOR\fR] [\fB\-a\fR \fIANCHOR\fR] [\fITARGET\fR]
+[\fB\-12\fR|\fB\-24\fR] [\fB\-c\fR \fICOLOR\fR|\fB\-r\fR] [\fB\-a\fR \fIANCHOR\fR] [\fB\-\-simple\fR] [\fB\-T\fR] [\fITARGET\fR]
 .br
 .B tclock
 \fB\-l\fR | \fB\-h\fR | \fB\-v\fR
@@ -39,15 +39,27 @@ A relative target stops at 00:00:00 and shows "time's up!".
 or
 .BR 5pm .
 .TP
-.BI + NhNmNs
+.BI + NdNhNmNs
 Time from now. Any part may be omitted, e.g.
 .BR +90m ,
 .BR +1h30m ,
-.BR +45s .
+.BR +45s ,
+.BR +2d .
+Days are converted to hours, so
+.B +2d
+counts down from 48:00:00.
+.TP
+.BI \- HH:MM:SS
+A duration written the way the countdown is displayed, e.g.
+.BR \-01:30:00 .
+.BI \- HH:MM
+is also accepted (hours and minutes), as is a leading
+.B T
+(\fBT\-01:30:00\fR).
 .SH OPTIONS
 .TP
 .B \-12
-Show times in 12-hour format with an AM/PM indicator. \fB\-t\fR is an alias.
+Show times in 12-hour format. The hour has no leading zero (8:30:00, not 08:30:00), on the countdown too (3:00:00, not 03:00:00), and AM or PM for the current time is shown under the clock, or at the start of the "until" line when there is a countdown (AM \(bu until 11:30:00 AM). \fB\-t\fR is an alias.
 .TP
 .B \-24
 24-hour format. This is the default.
@@ -64,6 +76,25 @@ Position the display on a 3x3 grid. The default is
 (centered). See
 .BR ANCHORS .
 .TP
+.B \-\-simple
+Strip the extras: show just the clock, plus the countdown if a
+.I TARGET
+is given. There is no "until" label, no "? help" reminder and no "time's up!"
+message. In 12-hour mode AM or PM still appears under the clock. Combine with
+.BR \-12 ,
+.B \-c
+and
+.B \-a
+as usual.
+.TP
+.BR \-T ", " \-\-use\-t
+Draw the countdown as T\-HH:MM:SS, with a T\- prefix. Without this option it is plain HH:MM:SS. In a terminal too narrow for the prefix (under about 70 columns) the T\- is left off.
+.TP
+.B \-r
+Start with a random color instead of cyan. A later
+.B \-c
+overrides it.
+.TP
 .B \-l
 List the available color names and exit.
 .TP
@@ -75,13 +106,16 @@ Print the version and exit.
 .SH KEYS
 .TP
 .B ?
-Show or hide a list of all the keys. For the first 10 seconds after startup a dim "? help" reminder is shown in the bottom-left corner.
+Show or hide a list of all the keys. For the first 5 seconds after startup a dim "? help" reminder is shown in the bottom-left corner.
 .TP
 .B q
 Quit (Esc also works).
 .TP
 .B c
 Cycle through the colors.
+.TP
+.B r
+Switch to a random color (never the current one, and never black).
 .TP
 .B t
 Toggle between 12-hour and 24-hour display.
@@ -116,8 +150,12 @@ if the arguments are missing or invalid.
 .nf
 tclock 11:30am
 tclock
+tclock \-\-simple \-12
+tclock \-T 11:30am
 tclock \-a br \-12 \-c orange 17:00
 tclock +25m
+tclock +2d
+tclock \-\-simple \-01:30:00
 .fi
 .SH SEE ALSO
 .BR tty\-clock (1)

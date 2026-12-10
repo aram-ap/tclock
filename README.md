@@ -5,7 +5,7 @@ optional countdown underneath. The current time is shown in big block digits,
 and if you give it a target time, a second set of digits below counts down to
 it. Run it with no arguments for just the clock.
 
-![tclock showing the time 08:30:00 with a countdown to 11:30:00](docs/demo.svg)
+![tclock showing the time 08:30:00 with a 03:00:00 countdown to 11:30:00](docs/demo.svg)
 
 ## Install
 
@@ -93,7 +93,7 @@ This installs the script to `$PREFIX/bin` and the man page to
 ## Usage
 
 ```
-tclock [-12|-24] [-c COLOR] [-a ANCHOR] [TARGET]
+tclock [-12|-24] [-c COLOR|-r] [-a ANCHOR] [--simple] [-T] [TARGET]
 tclock -l | -h | -v
 ```
 
@@ -102,27 +102,37 @@ tclock -l | -h | -v
 | `11:30am`, `5pm`| 12-hour time                               |
 | `17:00`, `17:00:30` | 24-hour time                           |
 | `+90m`, `+1h30m`, `+45s` | that long from now                |
+| `+2d`, `+1d12h`  | days are converted to hours (`+2d` counts down from 48:00:00) |
+| `-01:30:00`, `-1:30` | a duration written like the display: `-HH:MM:SS` or `-HH:MM` (`T-01:30:00` works too) |
 
 | Option     | Meaning                                         |
 | ---------- | ----------------------------------------------- |
-| `-12`      | 12-hour display with AM/PM (`-t` is an alias)   |
+| `-12`      | 12-hour display: no leading zero on the clock or countdown, AM/PM for the current time shown under the clock or on the `until` line (`-t` is an alias) |
 | `-24`      | 24-hour display (the default)                   |
 | `-c COLOR` | color name (default `cyan`)                     |
+| `-r`       | start with a random color (a later `-c` overrides it) |
 | `-a ANCHOR`| screen position, see below (default `c`)       |
+| `--simple` | no extras: just the clock, plus the countdown if you give a target. No `until` label, `? help` reminder or "time's up!" |
+| `-T`, `--use-t` | draw the countdown as `T-HH:MM:SS` (default is plain `HH:MM:SS`) |
 | `-l`       | list color names and exit                       |
 | `-h`       | show help                                       |
 | `-v`       | show version                                    |
 
-Keys while running: `?` shows all the keys (a "? help" reminder shows for the first 10 seconds), `q` (or Esc) quits, `c` cycles colors, `t` toggles 12h/24h, and `1`-`9` move the display (laid out like a numpad).
+Keys while running: `?` shows all the keys (a "? help" reminder shows for the first 5 seconds), `q` (or Esc) quits, `c` cycles colors, `r` picks a random color, `t` toggles 12h/24h, and `1`-`9` move the display (laid out like a numpad).
 
 ### Examples
 
 ```sh
 tclock                      # just the clock, no countdown
 tclock 11:30am              # at 8:30am the countdown reads 03:00:00
+tclock --simple -12         # only the time, 12-hour
+tclock --simple 11:30am     # clock and countdown, nothing else
+tclock -T 11:30am           # countdown as T-03:00:00 instead of 03:00:00
 tclock -a br                # clock in the bottom-right corner
 tclock -12 -c orange 17:00  # 12-hour clock, orange, count down to 5pm
 tclock +25m                 # pomodoro-style timer
+tclock +2d                  # two days, shown as 48:00:00
+tclock -r --simple -01:30:00  # random color, 1h30m timer
 ```
 
 ### Anchors
@@ -141,6 +151,9 @@ Long aliases also work, e.g. `-a top-left`, `-a bottom`, `-a center`.
 
 ### Behavior
 
+- The countdown is plain `HH:MM:SS`; add `-T` (or `--use-t`) for `T-HH:MM:SS`. In a
+  terminal narrower than about 70 columns the `T-` is dropped automatically so
+  the digits still fit.
 - If an absolute target has already passed today, the countdown aims for the
   same time tomorrow.
 - A relative target (`+25m`) stops at `00:00:00` and shows "time's up!".
