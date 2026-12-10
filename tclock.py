@@ -32,7 +32,8 @@ TARGET  11:30am, 17:00, +90m, +1h30m, +2d, -01:30:00 (none: just the clock)
   -l, --styles        list colors / list styles
   -h, -v              help / version
 
-Keys: press ? while running (y copies the command for what's on screen).
+Keys: press ? while running (y copies the command for what's on screen,
+Ctrl-R randomizes the look).
 More: man tclock, or the README.
 """
 import base64, colorsys, functools, math, os, random, re, select, shlex, signal, sys, termios, time, tty
@@ -1129,6 +1130,7 @@ HELP = [
     ("q / Esc", "quit"),
     ("c", "cycle color"),
     ("r", "random color"),
+    ("Ctrl-R", "randomize the look"),
     ("C / R", "next / random background"),
     ("i", "swap the digit and background colors: on / off"),
     ("t", "toggle 12h / 24h"),
@@ -1646,6 +1648,15 @@ def main(scr, spec, color, h12, anchor, simple=False, prefix=False, style="block
                 color = next(c for c in after + COLORS if c in shown_colors)
             if k == "r":
                 color = random.choice([c for c in shown_colors if c != color] or shown_colors)
+            if k == "\x12":  # Ctrl-R: a random look (size, position, alignment, format, 12h, T- and o/O stay)
+                bg = random.choice([None] * 12 + COLORS)  # no background about a third of the time
+                back = bg_rgb(bg) if bg else (0, 0, 0)  # no background: assume a dark terminal
+                color = random.choice([c for c in COLORS if contrast(fg_rgb(c, bg), back) >= 3]
+                                      or (allowed(bg) if bg else COLORS))  # readable on it
+                style = random.choice(CYCLE)
+                effect, bgfx = random.choice(EFFECTS), random.choice(BG_EFFECTS)
+                vivid = random.choice(range(20, 101, 10))
+                backdrop, own_color, inverted = Backdrop(bgfx), color, None
             if k == "i":  # invert: the digit color and the background trade places
                 if inverted and inverted[1] == (color, bg):  # nothing changed since: exactly as before
                     (color, bg), inverted = inverted[0], None
@@ -1655,7 +1666,7 @@ def main(scr, spec, color, h12, anchor, simple=False, prefix=False, style="block
                     color, bg = bg or ("black" if text_on(bg_rgb(color)) == (0, 0, 0) else "white"), color
                     inverted = (before, (color, bg))
                 own_color = color
-            if k in ("C", "R", "i"):  # background: C steps through none + every color, R picks one
+            if k in ("C", "R", "i", "\x12"):  # background: C steps through none + every color, R picks one
                 if k == "C":
                     backs = [None] + COLORS  # from a custom background, C goes to the first color
                     bg = backs[(backs.index(bg) + 1) % len(backs) if bg in backs else 1]
