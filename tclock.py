@@ -34,6 +34,7 @@ TARGET  11:30am, 17:00, +90m, +1h30m, +2d, -01:30:00 (none: just the clock)
   --print             print once and exit (big digits with -s)
   --watch             print every second until Ctrl-C
   -l, --styles        list colors / list styles (--themes: list themes)
+  --completions SH    print tab completion for bash, zsh or fish (see the README)
   -h, -v              help / version
 
 Keys: press ? while running (y copies the command for what's on screen,
@@ -2051,6 +2052,73 @@ def terminal_fg():
     return tuple(round(int(x, 16) * 255 / (16 ** len(x) - 1)) for x in m.groups())
 
 
+def completion_options():
+    """Every option, for the shell completions: (names, description, the values
+    it takes or None, or "" for a value that can't be listed)."""
+    return [
+        (["-12", "-t"], "12-hour display", None), (["-24"], "24-hour display", None),
+        (["-f", "--format"], "hh:mm:ss or hh:mm", ["hh:mm:ss", "hh:mm", "hms", "hm"]),
+        (["-b", "--blink"], "blink the seconds colon", None),
+        (["-c"], "digit color", COLORS), (["-r"], "random digit color", None),
+        (["--bg"], "background color", COLORS),
+        (["--theme"], "a color theme", list(THEMES)), (["--themes"], "list themes", None),
+        (["--useterm"], "the terminal's own colors", None),
+        (["-e", "--effect"], "color effect", EFFECTS), (["-B", "--bg-effect"], "background effect", BG_EFFECTS),
+        (["-V", "--vivid"], "how much color the effects use, 0-100", [str(n) for n in range(0, 101, 10)]),
+        (["-s", "--style"], "digit style", STYLES), (["--styles"], "list styles", None),
+        (["-z", "--size"], "size", [str(n) for n in range(1, MAX_SIZE + 1)]),
+        (["-a", "--anchor"], "position", list(ANCHORS) + list(ANCHOR_ALIASES)),
+        (["--halign"], "horizontal position", ["left", "center", "right"]),
+        (["--valign"], "vertical position", ["top", "middle", "bottom"]),
+        (["-A", "--align"], "line up the lines", ALIGNS),
+        (["-o", "--countdown-only"], "countdown only", None), (["-T", "--use-t"], "countdown as T-HH:MM:SS", None),
+        (["--simple"], "no labels or hints", None), (["--noinput"], "ignore the keyboard", None),
+        (["--mono"], "fixed-width hour digits", None),
+        (["--print"], "print once and exit", None), (["--watch"], "print every second", None),
+        (["--completions"], "print a shell completion script", ["bash", "zsh", "fish"]),
+        (["-l"], "list colors", None), (["-h", "--help"], "help", None), (["-v", "--version"], "version", None),
+    ]
+
+
+def completions(shell):
+    """The completion script for shell (bash, zsh or fish), made from tclock's
+    own lists, so it always matches this version."""
+    opts = completion_options()
+    if shell == "bash":
+        cases = "".join(f'        {"|".join(names)}) COMPREPLY=($(compgen -W "{" ".join(values)}" -- "$cur")); return ;;\n'
+                        for names, _, values in opts if values)
+        words = " ".join(n for names, _, _ in opts for n in names)
+        return f"""# bash completion for tclock (tclock --completions bash)
+_tclock() {{
+    local cur=${{COMP_WORDS[COMP_CWORD]}} prev=${{COMP_WORDS[COMP_CWORD-1]}}
+    case $prev in
+{cases}    esac
+    [[ $cur == -* ]] && COMPREPLY=($(compgen -W "{words}" -- "$cur"))
+}}
+complete -F _tclock tclock
+"""
+    if shell == "zsh":
+        esc = lambda s: s.replace("'", "'\\''").replace("[", "\\[").replace("]", "\\]").replace(":", "\\:")
+        specs = []
+        for names, desc, values in opts:
+            arg = "" if values is None else f":{names[-1].lstrip('-')}:({' '.join(esc(v) for v in values)})"
+            for n in names:
+                specs.append(f"    '{n}[{esc(desc)}]{arg}'")
+        return ("#compdef tclock\n# zsh completion for tclock (tclock --completions zsh)\n_tclock() {\n"
+                "  _arguments \\\n" + " \\\n".join(specs) + " \\\n    '*:target:'\n}\n"
+                "# from a site-functions file zsh calls this as _tclock; from eval, register it\n"
+                'if [[ $zsh_eval_context[-1] == loadautofunc ]]; then _tclock "$@"; else compdef _tclock tclock; fi\n')
+    if shell == "fish":
+        out = ["# fish completion for tclock (tclock --completions fish)", "complete -c tclock -f"]
+        for names, desc, values in opts:
+            flags = " ".join(f"-l {n[2:]}" if n.startswith("--") else f"-s {n[1:]}" if len(n) == 2 else f"-o {n[1:]}"
+                             for n in names)
+            take = f" -xa '{' '.join(values)}'" if values else ""
+            out.append(f"complete -c tclock {flags} -d '{desc.replace(chr(39), chr(92) + chr(39))}'{take}")
+        return "\n".join(out) + "\n"
+    return None
+
+
 def color_error(opt, given):
     msg = f"tclock: {opt} takes a color name (see -l), #rrggbb, #rgb or rgb(r, g, b)"
     if not given:  # nothing after it: most likely an unquoted # that the shell took as a comment
@@ -2078,6 +2146,11 @@ def cli():
             if not theme:
                 sys.exit("tclock: --theme takes one of: " + " ".join(THEMES))
         elif a == "--themes": print(*THEMES); sys.exit()
+        elif a == "--completions":
+            script = completions(args.pop(0).lower()) if args else None
+            if not script:
+                sys.exit("tclock: --completions takes bash, zsh or fish")
+            sys.stdout.write(script); sys.exit()
         elif a == "--useterm": useterm = True
         elif a == "-c":
             had = bool(args)

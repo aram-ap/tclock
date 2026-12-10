@@ -111,9 +111,28 @@ make install                          # installs to ~/.local
 sudo make install PREFIX=/usr/local   # or system-wide
 ```
 
-This installs the script to `$PREFIX/bin` and the man page to
-`$PREFIX/share/man/man1`. Make sure `$PREFIX/bin` is on your `PATH`.
-`make uninstall` removes both. You can also run it in place with `./tclock ...`.
+This installs the script to `$PREFIX/bin`, the man page to
+`$PREFIX/share/man/man1`, and tab completion for bash, zsh and fish under
+`$PREFIX/share`. Make sure `$PREFIX/bin` is on your `PATH`. `make uninstall`
+removes them all. You can also run it in place with `./tclock ...`.
+
+### Tab completion
+
+tclock completes its options in bash, zsh and fish, and the values after them:
+themes, styles, colors, effects, positions and so on. Homebrew, the AUR
+package, the `.deb` and `make install` set it up for you (bash needs the
+`bash-completion` package, which most systems have).
+
+With pip, pipx, Snap or Flatpak, add one line to your shell's config instead:
+
+```sh
+eval "$(tclock --completions bash)"    # ~/.bashrc
+eval "$(tclock --completions zsh)"     # ~/.zshrc, after compinit
+tclock --completions fish | source     # ~/.config/fish/config.fish
+```
+
+The script comes from tclock itself, so it always matches the version you
+have, new themes and styles included.
 
 ## Usage
 
@@ -163,6 +182,7 @@ tclock -l | --styles | -h | -v
 | `-l`       | list color names and exit                       |
 | `--styles` | list digit styles and exit                      |
 | `--themes` | list themes and exit                            |
+| `--completions SHELL` | print the tab completion script for `bash`, `zsh` or `fish` and exit. See [Tab completion](#tab-completion) |
 | `-h`       | show help                                       |
 | `-v`       | show version                                    |
 

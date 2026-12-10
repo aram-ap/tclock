@@ -9,7 +9,7 @@ tclock \- terminal clock with an optional countdown to a target time
 \fB\-\-print\fR | \fB\-\-watch\fR [\fB\-12\fR|\fB\-24\fR] [\fB\-f\fR \fIFORMAT\fR] [\fB\-o\fR] [\fB\-\-simple\fR] [\fB\-T\fR] [\fB\-s\fR \fISTYLE\fR [\fB\-z\fR \fISIZE\fR] [\fB\-c\fR \fICOLOR\fR|\fB\-r\fR] [\fB\-\-bg\fR \fICOLOR\fR] [\fB\-e\fR \fIEFFECT\fR] [\fB\-A\fR \fIALIGN\fR]] [\fITARGET\fR]
 .br
 .B tclock
-\fB\-l\fR | \fB\-\-styles\fR | \fB\-\-themes\fR | \fB\-h\fR | \fB\-v\fR
+\fB\-l\fR | \fB\-\-styles\fR | \fB\-\-themes\fR | \fB\-\-completions\fR \fISHELL\fR | \fB\-h\fR | \fB\-v\fR
 .SH DESCRIPTION
 .B tclock
 displays the current time in large block digits, in the style of
@@ -302,6 +302,29 @@ List the available digit styles and exit.
 .TP
 .B \-\-themes
 List the available themes and exit.
+.TP
+.BI \-\-completions " SHELL"
+Print the tab completion script for
+.BR bash ,
+.B zsh
+or
+.B fish
+and exit. Packages and
+.B make install
+install it already; otherwise load it from the shell's startup file, with
+.B eval \(dq$(tclock \-\-completions bash)\(dq
+in
+.IR ~/.bashrc ,
+the same with
+.B zsh
+in
+.I ~/.zshrc
+(after
+.BR compinit ),
+or
+.B tclock \-\-completions fish | source
+in
+.IR ~/.config/fish/config.fish .
 .TP
 .B \-h, \-\-help
 Print usage and exit.
