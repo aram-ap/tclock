@@ -507,7 +507,8 @@ Labels and the help keep the plain digit color. Effects look smoothest on a
 - `gradient`: two tints of the digit color, from corner to corner.
 - `flow`: the same two tints in bands that drift slowly across the screen.
 - `rainbow`: soft bands of every hue at one lightness, drifting.
-- `matrix`: falling streams of characters in the digit color.
+- `matrix`: falling streams of characters in the digit color, or with `-e rainbow`
+  in the same rainbow as the digits, column by column.
 - `tubes`: pipes of random colors that grow across the screen, then start over.
 - `stars`: a starfield, flying out from the middle of the screen.
 - `fire`: flames along the bottom of the screen.

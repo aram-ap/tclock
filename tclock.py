@@ -1285,6 +1285,12 @@ def hint(grid, anchor, attr, text="? help"):
         row[j] = (ch, attr | TEXT | DIM)
 
 
+def rainbow_hue(t, x):
+    """The rainbow's hue (in turns) at screen column x and time t: it sweeps across
+    the columns and drifts over time. 90 hues, so the color caches stay small."""
+    return round((t / 8 + x / 60) % 1 * 90) / 90
+
+
 def effect_colors(grid, effect, bg, t, vivid=VIVID):
     """Recolor the digits in grid (cells with a color that aren't interface
     text) for an effect. gradient: each block of digit rows fades from the digit
@@ -1310,7 +1316,7 @@ def effect_colors(grid, effect, bg, t, vivid=VIVID):
                         row[x] = (ch, (a & ~FG_BITS) | fg_attr(c))
     elif effect == "rainbow":
         for x in range(len(grid[0])):
-            hue = round((t / 8 + x / 60) % 1 * 90) / 90  # 90 hues, so the color caches stay small
+            hue = rainbow_hue(t, x)
             c = rainbow(hue, bg or (0, 0, 0), vivid)  # no background: assume a dark terminal
             for row in grid:
                 ch, a = row[x]
@@ -1548,8 +1554,10 @@ class Backdrop:
                 r = bits(2)
                 row[min(w - 1, max(0, x - r + 1))] = max(0, src[x] - (r & 1) * decay)
 
-    def paint(self, grid, rect, t, fg, base, vivid=VIVID):
-        """Draw the effect into grid around (or behind) the clock at rect."""
+    def paint(self, grid, rect, t, fg, base, vivid=VIVID, effect="none"):
+        """Draw the effect into grid around (or behind) the clock at rect.
+        effect: the digits' color effect; with rainbow, the matrix rain takes the
+        same hues as the digits, column by column."""
         k, h, w = self.kind, len(grid), len(grid[0])
         def put(y, x, c):  # a background color for this cell
             ch, a = grid[y][x]
@@ -1586,11 +1594,12 @@ class Backdrop:
                         grid[y][x] = ("▄", fg_attr(fire_color(down, base)))
         elif k == "matrix" and self.chars:
             for x, (head, _, length) in self.drops.items():
+                ink = rainbow(rainbow_hue(t, x), base, vivid) if effect == "rainbow" else fg
                 for i in range(length):
                     y = int(head) - i
                     if 0 <= y < h and x < w:
                         level = round((1 - i / length) * 7) / 7
-                        c = mix(fg, (255, 255, 255), 0.6) if i == 0 else mix(base, fg, 0.2 + 0.8 * level)
+                        c = mix(ink, (255, 255, 255), 0.6) if i == 0 else mix(base, ink, 0.2 + 0.8 * level)
                         draw(y, x, self.chars[y][x], c)
         elif k == "tubes":
             for (y, x), (ch, c) in self.tubes.items():
@@ -1777,7 +1786,7 @@ def main(scr, spec, color, h12, anchor, simple=False, prefix=False, style="block
         if time.monotonic() < notice[1]: hint(grid, anchor, attr, notice[0])
         elif hint_on: hint(grid, anchor, attr)
         if bgfx not in ("none", "dvd"):
-            backdrop.paint(grid, rect, time.monotonic(), fg_rgb(color, bg), scr.bg or (0, 0, 0), vivid)
+            backdrop.paint(grid, rect, time.monotonic(), fg_rgb(color, bg), scr.bg or (0, 0, 0), vivid, effect)
         scr.draw(grid)
 
 
