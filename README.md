@@ -9,8 +9,8 @@ it. Run it with no arguments for just the clock.
 
 ## Install
 
-Requires Python 3 (standard library only, uses `curses`) and a terminal with
-Unicode block characters. 256 colors are recommended.
+Requires Python 3 (standard library only) on macOS or Linux, and a terminal
+with Unicode block characters. 256 colors are recommended.
 
 ### Homebrew (macOS, Linux)
 

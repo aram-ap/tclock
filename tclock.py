@@ -25,7 +25,7 @@ Keys: ? show all keys, q quit, c cycle color, r random color, t toggle 12h/24h,
       1-9 move like a numpad (7 top-left, 5 center, 3 bottom-right),
       arrow keys move one step.
 """
-import curses, functools, itertools, random, re, sys, time
+import functools, os, random, re, select, signal, sys, termios, time, tty
 from datetime import datetime, timedelta
 
 DIGITS = {
@@ -241,7 +241,7 @@ def font(style, size=1):
     raise KeyError(style)
 
 
-DIM = {"dots": "·", "shadow": "░"}  # characters drawn dim (unlit dots, the shadow)
+DIM_CHARS = {"dots": "·", "shadow": "░"}  # characters drawn dim (unlit dots, the shadow)
 X256 = dict(  # 256-color cube indices; ignore the terminal theme's ANSI palette
     cyan=51, green=46, yellow=226, red=196, magenta=201, blue=33, white=231,
     orange=208, pink=213, purple=135, lime=154, teal=37, aqua=87, gold=220,
@@ -266,10 +266,10 @@ NUMPAD = {  # keys 1-9 pick an anchor, laid out like a numeric keypad
     "4": (1, 0), "5": (1, 1), "6": (1, 2),
     "1": (2, 0), "2": (2, 1), "3": (2, 2),
 }
-ARROWS = {  # arrow keys step the anchor one cell across the 3x3 grid
-    curses.KEY_UP: (-1, 0), curses.KEY_DOWN: (1, 0),
-    curses.KEY_LEFT: (0, -1), curses.KEY_RIGHT: (0, 1),
-}
+ARROWS = {"UP": (-1, 0), "DOWN": (1, 0), "LEFT": (0, -1), "RIGHT": (0, 1)}
+# text attributes: flags in the low bits, color (index into COLORS, plus 1) above
+BOLD, DIM, BLINK = 1, 2, 4
+ANSI8 = dict(black=0, red=1, green=2, yellow=3, blue=4, magenta=5, cyan=6, white=7)
 HINT_SECONDS = 5  # the "? help" reminder disappears after this long
 COLORS = list(X256)
 # "r" / -r pick from these; "black" is left out because it vanishes on dark backgrounds
@@ -316,13 +316,126 @@ def render(s, style="block", size=1):
     return [r[: len(r) - gap] for r in rows]
 
 
-def place(scr, lines, anchor):
-    """Draw lines as one block at a 3x3 grid anchor (row, col).
+class Screen:
+    """The terminal, driven directly with escape codes.
+
+    tclock used to draw through curses, but the ncurses that Python links on
+    macOS garbles multi-byte characters when it redraws part of the screen
+    (showing ? and stray letters). Instead, each frame is drawn into a grid and
+    every row that changed is rewritten whole, from the first column.
+    """
+
+    def __init__(self):
+        self.fd = sys.stdin.fileno()
+        self.prev, self.shape = [], None
+        self.colors = self._colors()
+
+    @staticmethod
+    def _colors():
+        try:
+            import curses  # only to read the terminfo color count
+            curses.setupterm()
+            return curses.tigetnum("colors")
+        except Exception:
+            return 256
+
+    def write(self, s):
+        sys.stdout.buffer.write(s.encode("utf-8"))
+        sys.stdout.buffer.flush()
+
+    def start(self):
+        tty.setcbreak(self.fd)  # keys arrive one at a time, unechoed; Ctrl-C still works
+        self.write("\x1b[?1049h\x1b[?25l")  # alternate screen, hide cursor
+        self.shape = None  # redraw everything on the next frame
+
+    def stop(self):
+        self.write("\x1b[0m\x1b[?25h\x1b[?1049l")
+        termios.tcsetattr(self.fd, termios.TCSADRAIN, self.saved)
+
+    def __enter__(self):
+        self.saved = termios.tcgetattr(self.fd)
+        self.start()
+        signal.signal(signal.SIGTSTP, self._suspend)
+        return self
+
+    def __exit__(self, *exc):
+        signal.signal(signal.SIGTSTP, signal.SIG_DFL)
+        self.stop()
+
+    def _suspend(self, *_):
+        """Ctrl-Z: give the shell a normal terminal, and take it back on resume."""
+        self.stop()
+        signal.signal(signal.SIGTSTP, signal.SIG_DFL)
+        os.kill(os.getpid(), signal.SIGTSTP)
+        signal.signal(signal.SIGTSTP, self._suspend)  # runs again after fg
+        self.start()
+
+    def size(self):
+        w, h = os.get_terminal_size(sys.stdout.fileno())
+        return h, w
+
+    def keys(self, timeout):
+        """Keys pressed within timeout seconds: characters, or UP/DOWN/LEFT/RIGHT/ESC."""
+        try:
+            if not select.select([self.fd], [], [], timeout)[0]:
+                return []
+        except InterruptedError:  # a signal (resize, resume) cut the wait short
+            return []
+        data = os.read(self.fd, 1024).decode("utf-8", "replace")
+        keys, i = [], 0
+        while i < len(data):
+            m = re.match(r"\x1b[\[O]([0-9;]*)([A-Za-z~])", data[i:])
+            if m:  # an escape sequence: keep the arrows, drop the rest
+                arrow = {"A": "UP", "B": "DOWN", "C": "RIGHT", "D": "LEFT"}.get(m[2])
+                if arrow: keys.append(arrow)
+                i += m.end()
+            else:
+                keys.append("ESC" if data[i] == "\x1b" else data[i])
+                i += 1
+        return keys
+
+    def sgr(self, attr):
+        codes = ["0"]
+        if attr >> 8:
+            name = COLORS[(attr >> 8) - 1]
+            codes.append(f"38;5;{X256[name]}" if self.colors >= 256 else str(30 + ANSI8.get(name, 7)))
+        if attr & BOLD: codes.append("1")
+        if attr & DIM: codes.append("2")
+        if attr & BLINK: codes.append("5")
+        return f"\x1b[{';'.join(codes)}m"
+
+    def draw(self, grid):
+        """Rewrite every row of grid (rows of (char, attr) cells) that changed."""
+        out = []
+        if self.shape != (len(grid), len(grid[0])):  # first frame, or resized
+            self.shape, self.prev = (len(grid), len(grid[0])), []
+            out.append("\x1b[0m\x1b[2J")
+        rows = []
+        for y, row in enumerate(grid):
+            while row and row[-1] == (" ", 0):  # trailing blanks are left to \x1b[K
+                row = row[:-1]
+            rows.append(row)
+            if y < len(self.prev) and self.prev[y] == row:
+                continue
+            text, cur = [], None
+            for ch, attr in row:
+                if attr != cur:
+                    text.append(self.sgr(attr))
+                    cur = attr
+                text.append(ch)
+            out.append(f"\x1b[{y + 1};1H{''.join(text)}\x1b[0m\x1b[K")
+        self.prev = rows
+        if out:  # synchronized update, so a frame never shows half-drawn
+            self.write("\x1b[?2026h" + "".join(out) + "\x1b[?2026l")
+
+
+def place(grid, lines, anchor):
+    """Put lines as one block at a 3x3 grid anchor (row, col).
 
     Each line is (text, attr) or (text, attr, dim): characters in dim are drawn
     dimmed and without bold (bold and dim cancel out in many terminals).
     """
-    h, w = scr.getmaxyx()
+    h, w = len(grid), len(grid[0])
     bw = max(len(line[0]) for line in lines)
     bh = len(lines)
     ay, ax = anchor
@@ -333,15 +446,9 @@ def place(scr, lines, anchor):
         if y + i >= h: break
         pad = (bw - len(t)) // 2  # center each line within the block
         dim = dim[0] if dim else ""
-        dim_attr = (attr & ~curses.A_BOLD) | curses.A_DIM
-        col = x + pad
-        for is_dim, run in itertools.groupby(t[: max(0, w - x - pad)], lambda c: c in dim):
-            run = "".join(run)
-            try:
-                scr.addstr(y + i, col, run, dim_attr if is_dim else attr)
-            except curses.error:  # writing the bottom-right cell raises; harmless
-                pass
-            col += len(run)
+        dim_attr = (attr & ~BOLD) | DIM
+        for j, ch in enumerate(t[: max(0, w - x - pad)]):
+            grid[y + i][x + pad + j] = (ch, dim_attr if ch in dim else attr)
 
 
 HELP = [
@@ -364,17 +471,14 @@ def help_lines(attr):
     kw = max(len(k) for k, _ in HELP)
     rows = [(f"{k:<{kw}}  {d}") for k, d in HELP]
     bw = max(len(r) for r in rows)
-    lines = [("tclock keys".ljust(bw), attr | curses.A_BOLD), ("", 0)]
+    lines = [("tclock keys".ljust(bw), attr | BOLD), ("", 0)]
     lines += [(r.ljust(bw), 0) for r in rows]
     return lines
 
 
-def hint(scr):
-    h, w = scr.getmaxyx()
-    try:
-        scr.addstr(h - 1, 0, "? help"[: w - 1], curses.A_DIM)
-    except curses.error:
-        pass
+def hint(grid):
+    for j, ch in enumerate("? help"[: len(grid[0]) - 1]):
+        grid[-1][j] = (ch, DIM)
 
 
 def fmt_clock(now, h12):
@@ -386,69 +490,64 @@ def fmt_clock(now, h12):
 
 def main(scr, spec, color, h12, anchor, simple=False, prefix=False, style="block", size=1,
          noinput=False):
-    curses.curs_set(0)
-    curses.use_default_colors()
     ci = COLORS.index(color)
-    for i, n in enumerate(COLORS):
-        c = X256[n] if curses.COLORS >= 256 else getattr(curses, "COLOR_" + n.upper(), curses.COLOR_WHITE)
-        curses.init_pair(i + 1, c, -1)
-    scr.timeout(100)
     start = datetime.now()
     fixed = start + spec[1] if spec and spec[0] == "rel" else None
-    last = None
     show_help = False
     shown = size  # the size actually drawn, after shrinking to fit
     born = time.monotonic()
     while True:
-        k = scr.getch()  # also paces the loop (100 ms timeout)
-        if noinput: k = -1  # ignore every key; only Ctrl-C quits
-        if k == 27 and show_help: show_help = False
-        elif k in (ord("q"), 27): return
-        if k == ord("?"): show_help = not show_help
-        if k == ord("c"): ci = (ci + 1) % len(COLORS)
-        if k == ord("r"): ci = COLORS.index(random.choice([c for c in RANDOM_POOL if c != COLORS[ci]]))
-        if k == ord("t"): h12 = not h12
-        if k == ord("s"): style = STYLES[(STYLES.index(style) + 1) % len(STYLES)]
-        if k == ord("S"): style = STYLES[(STYLES.index(style) - 1) % len(STYLES)]
-        # step from the size on screen, which may be smaller than asked for
-        if k in (ord("+"), ord("=")): size = min(MAX_SIZE, shown + 1)
-        if k in (ord("-"), ord("_")): size = max(1, shown - 1)
-        if 0 <= k < 256 and chr(k) in NUMPAD: anchor = NUMPAD[chr(k)]
-        if k in ARROWS:
-            dy, dx = ARROWS[k]
-            anchor = (min(2, max(0, anchor[0] + dy)), min(2, max(0, anchor[1] + dx)))
+        keys = scr.keys(0.1)  # also paces the loop
+        if noinput: keys = []  # ignore every key (read anyway, so none reach the shell); only Ctrl-C quits
         now = datetime.now()
-        hint_on = not (simple or noinput) and time.monotonic() - born < HINT_SECONDS
-        key = (now.second, k, ci, h12, anchor, style, size, show_help, hint_on, scr.getmaxyx())
-        if key == last and k == -1: continue
-        last = key
-        attr = curses.color_pair(ci + 1)
-        scr.erase()
-        if show_help:
-            place(scr, help_lines(attr), (1, 1))
-            scr.refresh()
-            continue
+        h, w = scr.size()
+        attr = (ci + 1) << 8
         build = lambda sz, pre: frame(now, spec, fixed, h12, simple, pre, style, sz, attr)
-        h, w = scr.getmaxyx()
         fits = lambda ls: max(len(l[0]) for l in ls) <= w - 2 and len(ls) <= h
+        for k in keys:
+            if k == "ESC" and show_help: show_help = False
+            elif k in ("q", "ESC"): return
+            if k == "?": show_help = not show_help
+            if k == "c": ci = (ci + 1) % len(COLORS)
+            if k == "r": ci = COLORS.index(random.choice([c for c in RANDOM_POOL if c != COLORS[ci]]))
+            if k == "t": h12 = not h12
+            if k == "s": style = STYLES[(STYLES.index(style) + 1) % len(STYLES)]
+            if k == "S": style = STYLES[(STYLES.index(style) - 1) % len(STYLES)]
+            # step from the size on screen (which may be smaller than asked for),
+            # and only grow if the next size fits, so the size asked for is the one seen
+            if k in ("+", "="):
+                bigger = min(MAX_SIZE, shown + 1)
+                size = shown = bigger if fits(build(bigger, prefix)) else shown
+            if k in ("-", "_"): size = shown = max(1, shown - 1)
+            if k in NUMPAD: anchor = NUMPAD[k]
+            if k in ARROWS:
+                dy, dx = ARROWS[k]
+                anchor = (min(2, max(0, anchor[0] + dy)), min(2, max(0, anchor[1] + dx)))
+        hint_on = not (simple or noinput) and time.monotonic() - born < HINT_SECONDS
+        attr = (ci + 1) << 8  # c / r may have changed the color
+        grid = [[(" ", 0)] * w for _ in range(h)]
+        if show_help:
+            place(grid, help_lines(attr), (1, 1))
+            scr.draw(grid)
+            continue
         # the largest size up to the chosen one that fits; then drop the T- prefix
         for shown in range(size, 0, -1):
             lines = build(shown, prefix)
             if fits(lines): break
         else:
             lines = build(1, False)
-        place(scr, lines, anchor)
-        if hint_on: hint(scr)
-        scr.refresh()
+        place(grid, lines, anchor)
+        if hint_on: hint(grid)
+        scr.draw(grid)
 
 
 def frame(now, spec, fixed, h12, simple, prefix, style, size, attr):
     """The display's lines, as (text, attr[, dim chars]) tuples for place()."""
-    dim = DIM.get(style, "")
+    dim = DIM_CHARS.get(style, "")
     lines = [(r, attr, dim) for r in render(fmt_clock(now, h12), style, size)]
     if spec is None:  # plain clock, no countdown
         if h12:  # AM/PM for the current time, right under the clock
-            lines.append((now.strftime("%p"), curses.A_DIM))
+            lines.append((now.strftime("%p"), DIM))
         return lines
     target = next_target(spec, now, fixed)
     if spec[0] == "rel" and target <= now:
@@ -459,16 +558,16 @@ def frame(now, spec, fixed, h12, simple, prefix, style, size, attr):
     until = f"until {target.strftime('%-I:%M:%S %p' if h12 else '%H:%M:%S')}"
     if simple:  # just the two clocks, no labels
         if h12:
-            lines.append((now.strftime("%p"), curses.A_DIM))
+            lines.append((now.strftime("%p"), DIM))
         lines.append(("", 0))
     else:
         label = f"{now.strftime('%p')} · {until}" if h12 else until  # AM/PM for now, then the target
-        lines += [("", 0), (label, curses.A_DIM), ("", 0)]
+        lines += [("", 0), (label, DIM), ("", 0)]
     left_s = f"{hh}:{mm:02d}:{ss:02d}" if h12 else f"{hh:02d}:{mm:02d}:{ss:02d}"
     cd = render("T-" + left_s if prefix else left_s, style, size)
-    lines += [(r, attr | curses.A_BOLD, dim) for r in cd]
+    lines += [(r, attr | BOLD, dim) for r in cd]
     if left == 0 and spec[0] == "rel" and not simple:
-        lines += [("", 0), ("time's up!", curses.A_BOLD | curses.A_BLINK)]
+        lines += [("", 0), ("time's up!", BOLD | BLINK)]
     return lines
 
 
@@ -507,8 +606,11 @@ def cli():
     if color not in COLORS or anchor not in ANCHORS:
         print(__doc__); sys.exit(1)
     spec = parse_target(target) if target else None
+    if not (sys.stdin.isatty() and sys.stdout.isatty()):
+        sys.exit("tclock: needs a terminal")
     try:
-        curses.wrapper(main, spec, color, h12, ANCHORS[anchor], simple, prefix, style, size, noinput)
+        with Screen() as scr:
+            main(scr, spec, color, h12, ANCHORS[anchor], simple, prefix, style, size, noinput)
     except KeyboardInterrupt:  # Ctrl-C: the only way out with --noinput
         pass
 
