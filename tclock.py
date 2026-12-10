@@ -10,7 +10,7 @@ usage: tclock [-12|-24] [-c COLOR] [-a ANCHOR] [TARGET]     e.g. tclock 11:30am 
   -a      position: tl tc tr / ml c mr / bl bc br (default c = centered);
           also top-left, top, right, bottom-right, center, etc.
   -l      list colors;  -v  version
-Keys: q quit, c cycle color, t toggle 12h/24h,
+Keys: ? show all keys, q quit, c cycle color, t toggle 12h/24h,
       1-9 move like a numpad (7 top-left, 5 center, 3 bottom-right).
 """
 import curses, re, sys, time
@@ -54,6 +54,7 @@ NUMPAD = {  # keys 1-9 pick an anchor, laid out like a numeric keypad
     "4": (1, 0), "5": (1, 1), "6": (1, 2),
     "1": (2, 0), "2": (2, 1), "3": (2, 2),
 }
+HINT_SECONDS = 10  # the "? help" reminder disappears after this long
 XSCALE = 2  # columns per glyph pixel; terminal cells are tall, so widen
 COLORS = list(X256)
 
@@ -108,6 +109,35 @@ def place(scr, lines, anchor):
             pass
 
 
+HELP = [
+    ("q / Esc", "quit"),
+    ("c", "cycle color"),
+    ("t", "toggle 12h / 24h"),
+    ("1-9", "move, like a numpad:"),
+    ("", "7 8 9 = top    left / center / right"),
+    ("", "4 5 6 = middle left / center / right"),
+    ("", "1 2 3 = bottom left / center / right"),
+    ("?", "show / hide this help"),
+]
+
+
+def help_lines(attr):
+    kw = max(len(k) for k, _ in HELP)
+    rows = [(f"{k:<{kw}}  {d}") for k, d in HELP]
+    bw = max(len(r) for r in rows)
+    lines = [("tclock keys".ljust(bw), attr | curses.A_BOLD), ("", 0)]
+    lines += [(r.ljust(bw), 0) for r in rows]
+    return lines
+
+
+def hint(scr):
+    h, w = scr.getmaxyx()
+    try:
+        scr.addstr(h - 1, 0, "? help"[: w - 1], curses.A_DIM)
+    except curses.error:
+        pass
+
+
 def main(scr, spec, color, h12, anchor):
     curses.curs_set(0)
     curses.use_default_colors()
@@ -119,24 +149,34 @@ def main(scr, spec, color, h12, anchor):
     start = datetime.now()
     fixed = start + spec[1] if spec and spec[0] == "rel" else None
     last = None
+    show_help = False
+    born = time.monotonic()
     while True:
         k = scr.getch()
-        if k in (ord("q"), 27): return
+        if k == 27 and show_help: show_help = False
+        elif k in (ord("q"), 27): return
+        if k == ord("?"): show_help = not show_help
         if k == ord("c"): ci = (ci + 1) % len(COLORS)
         if k == ord("t"): h12 = not h12
         if 0 <= k < 256 and chr(k) in NUMPAD: anchor = NUMPAD[chr(k)]
         now = datetime.now()
-        key = (now.second, k, ci, h12, anchor, scr.getmaxyx())
+        hint_on = time.monotonic() - born < HINT_SECONDS
+        key = (now.second, k, ci, h12, anchor, show_help, hint_on, scr.getmaxyx())
         if key == last and k == -1: continue
         last = key
         attr = curses.color_pair(ci + 1)
         scr.erase()
+        if show_help:
+            place(scr, help_lines(attr), (1, 1))
+            scr.refresh()
+            continue
         clock = now.strftime("%I:%M:%S" if h12 else "%H:%M:%S")
         lines = [(r, attr) for r in render(clock)]
         if spec is None:  # plain clock, no countdown
             if h12:
                 lines += [("", 0), (now.strftime("%p"), curses.A_DIM)]
             place(scr, lines, anchor)
+            if hint_on: hint(scr)
             scr.refresh()
             continue
         target = next_target(spec, now, fixed)
@@ -151,6 +191,7 @@ def main(scr, spec, color, h12, anchor):
         if left == 0 and spec[0] == "rel":
             lines += [("", 0), ("time's up!", curses.A_BOLD | curses.A_BLINK)]
         place(scr, lines, anchor)
+        if hint_on: hint(scr)
         scr.refresh()
 
 

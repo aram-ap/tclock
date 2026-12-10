@@ -113,7 +113,7 @@ tclock -l | -h | -v
 | `-h`       | show help                                       |
 | `-v`       | show version                                    |
 
-Keys while running: `q` (or Esc) quits, `c` cycles colors, `t` toggles 12h/24h, and `1`-`9` move the display (laid out like a numpad).
+Keys while running: `?` shows all the keys (a "? help" reminder shows for the first 10 seconds), `q` (or Esc) quits, `c` cycles colors, `t` toggles 12h/24h, and `1`-`9` move the display (laid out like a numpad).
 
 ### Examples
 
