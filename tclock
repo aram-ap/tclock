@@ -5,6 +5,7 @@ usage: tclock [-c COLOR] [-t] TARGET     e.g. tclock 11:30am | tclock 17:00 | tc
   TARGET  HH:MM, HH:MM:SS, 11:30am/pm, or +90m / +1h30m / +45s (relative)
   -t      show current time in 12h format
   -c      color name (default cyan); run with -l to list them
+  -l      list colors;  -v  version
 Keys: q quit, c cycle color.
 """
 import curses, re, sys, time
@@ -30,6 +31,7 @@ X256 = dict(  # 256-color cube indices; ignore the terminal theme's ANSI palette
     coral=203, salmon=209, sky=117, mint=121, lavender=183, indigo=63,
     brown=130, gray=245, black=240,
 )
+VERSION = "0.1.0"
 XSCALE = 2  # columns per glyph pixel; terminal cells are tall, so widen
 COLORS = list(X256)
 
@@ -125,6 +127,7 @@ if __name__ == "__main__":
         a = args.pop(0)
         if a == "-c": color = args.pop(0)
         elif a == "-t": h12 = True
+        elif a in ("-v", "--version"): print("tclock", VERSION); sys.exit()
         elif a == "-l": print(*COLORS); sys.exit()
         elif a in ("-h", "--help"): print(__doc__); sys.exit()
         else: target = a

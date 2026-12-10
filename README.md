@@ -22,6 +22,8 @@ it a second set of digits counts down to a time you choose.
 
 ## Install
 
+Released under the MIT license (see `LICENSE`).
+
 Requires Python 3 (standard library only, uses `curses`) and a terminal with
 Unicode block characters. 256 colors are recommended.
 
@@ -41,7 +43,7 @@ You can also run it in place with `./tclock ...`.
 
 ```
 tclock [-t] [-c COLOR] TARGET
-tclock -l | -h
+tclock -l | -h | -v
 ```
 
 | Target          | Meaning                                    |
@@ -56,6 +58,7 @@ tclock -l | -h
 | `-c COLOR` | color name (default `cyan`)                     |
 | `-l`       | list color names and exit                       |
 | `-h`       | show help                                       |
+| `-v`       | show version                                    |
 
 Keys while running: `q` (or Esc) quits, `c` cycles colors.
 
