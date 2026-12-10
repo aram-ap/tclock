@@ -156,18 +156,16 @@ def block(lines, x0, y0, width, fg, bg):
         j, y = 0, y0 + i * CH
         while j < len(text):
             ch, x = text[j], x0 + (pad + j) * CW
-            if attr & T.GLOW and ch != " " and not attr & T.TEXT:  # neon: a pale core on a tinted band
-                out.insert(0, f'<rect x="{x}" y="{y}" width="{CW}" height="{CH}" fill="{hexc(blend(digit, bg or TERM_BG, 0.15))}"/>')
-                out.append(cell(ch, x, y, T.neon_core(digit)))
-                j += 1
-                continue
-            if ch in "█▀▄░▒":
+            if ch == T.SIDE:
+                ch = "█"  # 3d's side faces: solid, in the dim color
+            if ch in "█▀▄░▒▓":
                 n = 1
-                while j + n < len(text) and text[j + n] == ch and color(text[j + n]) == color(ch):
+                while j + n < len(text) and text[j + n] == text[j] and color(text[j + n]) == color(text[j]):
                     n += 1
                 top, h = (y + CH / 2, CH / 2) if ch == "▄" else (y, CH / 2 if ch == "▀" else CH)
-                fill = shade_fill(color(ch), ch == "▒") if ch in "░▒" else hexc(color(ch))
-                out.append(f'<rect x="{x}" y="{top}" width="{n * CW}" height="{h}" fill="{fill}"/>')
+                fill = shade_fill(color(text[j]), ch == "▒") if ch in "░▒" else hexc(color(text[j]))
+                extra = ' fill-opacity="0.75"' if ch == "▓" else ""  # dark shade: the color at three quarters
+                out.append(f'<rect x="{x}" y="{top}" width="{n * CW}" height="{h}" fill="{fill}"{extra}/>')
                 j += n
             else:
                 out.append(cell(ch, x, y, color(ch)))

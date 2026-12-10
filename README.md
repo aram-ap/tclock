@@ -207,7 +207,7 @@ second never moves the rest of the display.
 | `small`   | the same shapes in half blocks, 3 rows tall                  |
 | `hash`    | the block shapes drawn with `#`, plain ASCII                 |
 | `shadow`  | the block shapes with a dim `░` drop shadow                  |
-| `3d`      | the block shapes pushed back diagonally, with a dim `▒` side  |
+| `3d`      | the block shapes extruded back and up to the right, with solid, darker top and side faces |
 | `smooth`  | the block shapes with their outer corners cut diagonally (`◢◣`) |
 | `crt`     | the block shapes in scanlines, like an old monitor           |
 | `dots`    | a dot-matrix display: lit `●` dots on a grid of dim `·` ones |
@@ -217,7 +217,6 @@ second never moves the rest of the display.
 | `sextant` | the same fine digits in 2x3 block characters, 4 rows tall. Needs a font with Unicode 13's "legacy computing" blocks, so `s` and `S` skip it |
 | `outline` | the block shapes traced with rounded box-drawing lines       |
 | `double`  | the same outline in double lines (`╔═╗`)                     |
-| `neon`    | the rounded outline with a faint `░` glow around it          |
 | `seg`     | seven-segment digits from `_` and `\|`, plain ASCII          |
 | `lcd`     | seven-segment digits from heavy box-drawing lines            |
 | `flip`    | a split-flap display: each digit on a card with a fold across the middle; when a digit changes, its card is caught mid-turn for a moment |
@@ -228,9 +227,10 @@ second never moves the rest of the display.
 | `ansi`    | FIGlet's "ANSI Shadow" font, blocks with a box-drawing shadow |
 | `alligator` | FIGlet's "alligator" texture (`:+:`, `+#+`), plain ASCII   |
 | `3d-ascii` | FIGlet's "3D-ASCII" font, plain ASCII                       |
+| `blocks`  | soft-edged digits shaded with `░▒▓█`, with a floor shadow    |
 | `text`    | the time as plain characters, one row tall                   |
 
-The six FIGlet styles and `text` are drawn at one size; `+` and `-` don't
+The six FIGlet styles, `blocks` and `text` are drawn at one size; `+` and `-` don't
 change them. For plain text outside the full-screen display (a status bar, a
 script), see `--print` and `--watch`.
 
@@ -256,13 +256,12 @@ shadow
      ░░      ░░░░░░  ░░░░░░
 
 3d
-    ██        ██████   ██████
-    ██▒  ██    ▒▒▒██▒   ▒▒▒██▒
-    ██▒▒  ▒▒  ██████▒▒ ██████▒▒
-    ██▒▒ ██▒▒ ██▒▒▒▒▒▒  ▒▒▒██▒▒
-    ██▒▒  ▒▒  ██████▒▒ ██████▒▒
-     ▒▒▒   ▒▒  ▒▒▒▒▒▒   ▒▒▒▒▒▒▒
-      ▒▒        ▒▒▒▒▒▒   ▒▒▒▒▒▒
+     ▓▓▓         ▓▓▓▓▓▓▓   ▓▓▓▓▓▓▓
+    ██▓▓   ▓▓▓  ██████▓▓  ██████▓▓
+    ██▓▓  ██     ▓▓▓██▓▓   ▓▓▓██▓▓
+    ██▓▓   ▓▓▓  ██████    ██████▓▓
+    ██▓▓  ██    ██▓▓▓▓▓▓   ▓▓▓██▓▓
+    ██          ██████    ██████
 
 smooth
     ██      █████◣  █████◣
@@ -324,14 +323,6 @@ double
     ║ ║ ╔═╗ ║ ╔═══╝ ╚═══╗ ║
     ║ ║ ╚═╝ ║ ╚═══╗ ╔═══╝ ║
     ╚═╝     ╚═════╝ ╚═════╝
-
-neon
-    ╭─╮     ╭─────╮ ╭─────╮
-    │ │ ╭─╮ ╰───╮ │ ╰───╮ │
-    │ │ ╰─╯ ╭───╯ │ ╭───╯ │
-    │ │ ╭─╮ │ ╭───╯ ╰───╮ │
-    │ │ ╰─╯ │ ╰───╮ ╭───╯ │
-    ╰─╯     ╰─────╯ ╰─────╯
 
 seg
          __   __
@@ -402,13 +393,22 @@ alligator
     #######     ##########  ########
 
 3d-ascii
-      _____              _______        ________
-     / __  \      ___   /  ___  \      |\_____  \
-    |\/_|\  \    |\__\ /__/|_/  /|     \|____|\ /_
-    \|/ \ \  \   \|__| |__|//  / /           \|\  \
-         \ \  \   ___      /  /_/__         __\_\  \
-          \ \__\ |\__\    |\________\      |\_______\
-           \|__| \|__|     \|_______|      \|_______|
+      _____             _______    ________
+     / __  \    ___    /  ___  \  |\_____  \
+    |\/_|\  \  |\__\  /__/|_/  /| \|____|\ /_
+    \|/ \ \  \ \|__|  |__|//  / /       \|\  \
+         \ \  \    ___    /  /_/__     __\_\  \
+          \ \__\  |\__\  |\________\  |\_______\
+           \|__|  \|__|   \|_______|  \|_______|
+
+blocks
+      ░▓█▒       ▒▓███▓░   ░▓███▓▒
+    ▒▓███▒  ░░  ▓█▓  ▒██░  ▓▓░ ░██░
+    ▒░ ██▒ ░██░      ▓█▓      ▒▓█▒
+       ██▒         ▒██▒      ░▒▒█▓░
+       ██▒       ▒██▒     ░▒▒   ▓█▓
+       ██▒ ░██░ ▓███▓▓▓▓░  ▓█▓▓▓█▓░
+       ░░░  ░░  ░░░░░░░░     ░░░░
 
 text
     1:23

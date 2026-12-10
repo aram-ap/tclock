@@ -26,9 +26,10 @@ usage: tclock [-12|-24] [-f FORMAT] [-b] [-c COLOR|-r] [--bg COLOR] [-e EFFECT] 
   -s      digit style (--styles lists them; s and S step through them):
             blocks:  block (default), small, hash, shadow, 3d, smooth, crt
             dots:    dots, led, binary (a binary clock), braille, sextant
-            lines:   outline, double, neon, seg, lcd
+            lines:   outline, double, seg, lcd
             other:   flip (split-flap cards), words (a word clock)
             FIGlet:  ascii, mini, slant, ansi, alligator, 3d-ascii (one size)
+            shaded:  blocks (soft-edged blocks with a floor shadow; one size)
             text:    plain characters, one row
           sextant needs a font with Unicode 13 block characters, so s and S
           skip it
@@ -280,15 +281,29 @@ def _smooth(bitmap):
     return out
 
 
-def _extrude(bitmap, depth=2, shade="▒"):
-    """Block digits pushed back diagonally: a solid side depth cells deep."""
+SIDE = "\x02"  # in a glyph: a solid block drawn dim (3d's side faces); place() draws it as █
+
+
+def _extrude(bitmap, depth=1):
+    """Block digits extruded back and up to the right, like 3D lettering: the
+    front face solid, the top and side faces it sweeps out solid but dim. Each
+    step back is 1 row up and 2 columns right (cells are about twice as tall
+    as wide, so that's 45 degrees)."""
     out = {}
     for ch, rows in bitmap.items():
         rows = ["".join(c * 2 for c in r) for r in rows]
         h, w = len(rows), len(rows[0])
-        on = lambda y, x: 0 <= y < h and 0 <= x < w and rows[y][x] != " "
-        out[ch] = ["".join("█" if on(y, x) else shade if any(on(y - k, x - k) for k in range(1, depth + 1)) else " "
-                           for x in range(w + depth)) for y in range(h + depth)]
+        glyph = [[" "] * (w + 2 * depth) for _ in range(h + depth)]
+        for y in range(h):
+            for x in range(w):
+                if rows[y][x] != " ":
+                    for t in range(1, 2 * depth + 1):
+                        glyph[y + depth - (t + 1) // 2][x + t] = SIDE
+        for y in range(h):
+            for x in range(w):
+                if rows[y][x] != " ":
+                    glyph[y + depth][x] = "█"  # the front face covers the sides
+        out[ch] = ["".join(r) for r in glyph]
     return out
 
 
@@ -455,7 +470,7 @@ THREED = _pad({  # FIGlet's "3D-ASCII"
           r"   \ \_______\ ".rstrip(), r"    \|_______|"],
     "9": [" ________    ", r"|\   __  \   ", r"\ \  \_\  \  ", r" \|____|\  \ ", r"     __\_\  \ ".rstrip(),
           r"    |\_______\ ".rstrip(), r"    \|_______|"],
-    ":": ["     ", " ___ ", r"|\__\ ".rstrip(), r"\|__|", " ___ ", r"|\__\ ".rstrip(), r"\|__|"],
+    ":": ["        ", " ___    ", r"|\__\   ", r"\|__|   ", "    ___ ", r"   |\__\ ".rstrip(), r"   \|__|"],
     "T": [" _________   ", r"|\___   ___\ ", r"\|___ \  \_| ", r"     \ \  \  ", r"      \ \  \ ",
           r"       \ \__\ ".rstrip(), r"        \|__|"],
     "-": ["         ", "         ", " _______ ", r"|\______\ ".rstrip(), r"\|______|", "         ", "         "],
@@ -477,8 +492,103 @@ ALLIGATOR = _texture(_pad({  # FIGlet's "alligator" texture on new digit shapes
     "-": ["       ", "       ", "       ", "XXXXXXX", "       ", "       ", "       "],
     " ": ["   "] * 7,
 }), [":::", ":+:", "+:+", "+#+", "+#+", "#+#", "###"], {3: {4: ":"}})
+BLOCKS = _pad({  # shaded blocks: 1, 2, 3, 5 and the colon follow the sample; the rest match
+    "0": [" ░▓███▓░ ", "▒█▓░ ░▓█▒", "▓█▒   ▒█▓", "▓█▒   ▒█▓", "▒█▓   ▓█▒", " ▓█▓▓▓█▓ ", "  ░░░░░  "],
+    "1": ["     ░▓█▒", "   ▒▓███▒", "   ▒░ ██▒", "      ██▒", "      ██▒", "      ██▒", "      ░░░"],
+    "2": [" ▒▓███▓░ ", "▓█▓  ▒██░", "     ▓█▓ ", "   ▒██▒  ", " ▒██▒    ", "▓███▓▓▓▓░", "░░░░░░░░ "],
+    "3": [" ░▓███▓▒ ", " ▓▓░ ░██░", "    ▒▓█▒ ", "   ░▒▒█▓░", "░▒▒   ▓█▓", " ▓█▓▓▓█▓░", "   ░░░░  "],
+    "4": ["   ░▓██▒ ", "  ▒█▓██▒ ", " ▓█░ ██▒ ", "▓█▒  ██▒ ", "▓▓▓▓▓██▓░", "     ██▒ ", "     ░░░ "],
+    "5": [" ░▓▓▓▓▓▓░", " ▒█▓░░░░ ", " ██▓▓▓▓▒ ", " ▒▒░ ░▓█▓", "░▒▒   ▓█▓", " ▓█▓▒▓█▓░", "  ░░░░░  "],
+    "6": [" ░▓███▓▒ ", "▒█▓░  ░░ ", "▓█▓▓▓▓▒  ", "▓█▓░ ░▓█▓", "▒█▓   ▓█▓", " ▓█▓▒▓█▓░", "  ░░░░░  "],
+    "7": ["▓▓▓▓▓▓██▓", "░░░░░▓█▓ ", "    ▒██░ ", "   ░██▒  ", "   ▓█▓   ", "  ▒██░   ", "  ░░░    "],
+    "8": [" ░▓███▓░ ", "▒█▓░ ░▓█▒", " ▓█▓▒▓█▓ ", "▒█▓░ ░▓█▒", "▓█▒   ▒█▓", " ▓█▓▓▓█▓░", "  ░░░░░  "],
+    "9": [" ░▓███▓░ ", "▓█▓   ▓█▓", "▒█▓░ ░▓█▓", " ░▓▓▓▓██▒", "     ░▓█▓", " ▓█▓▓▓█▓░", "  ░░░░░  "],
+    ":": ["    ", " ░░ ", "░██░", "    ", "    ", "░██░", " ░░ "],
+    "T": ["▓███████▓", "░░░▓█▓░░░", "   ██▒   ", "   ██▒   ", "   ██▒   ", "   ██▒   ", "   ░░░   "],
+    "-": ["      ", "      ", "      ", "▒▓▓▓▓▒", "░░░░░░", "      ", "      "],
+    " ": ["    "] * 7,
+})
 TEXT_FONT = {c: [c] for c in "0123456789:T- "}  # plain characters, one row
-FIGLET = {"ascii": ASCII, "ansi": ANSI, "mini": MINI, "slant": SLANT, "alligator": ALLIGATOR, "3d-ascii": THREED}
+FIGLET = {"ascii": ASCII, "ansi": ANSI, "mini": MINI, "slant": SLANT, "alligator": ALLIGATOR, "3d-ascii": THREED,
+          "blocks": BLOCKS}
+
+
+SMUSH_CLASSES = ["|", "/\\", "[]", "{}", "()", "<>"]
+
+
+def _smush(l, r):
+    """FIGlet's smushing rules: the one character two touching glyphs share
+    (equal characters; _ under a line; the stronger of two line classes;
+    opposite brackets; / then \\), or None if they don't merge."""
+    if l == r: return l
+    lines = "|/\\[]{}()<>"
+    if l == "_" and r in lines: return r
+    if r == "_" and l in lines: return l
+    cl = next((i for i, c in enumerate(SMUSH_CLASSES) if l in c), None)
+    cr = next((i for i, c in enumerate(SMUSH_CLASSES) if r in c), None)
+    if cl is not None and cr is not None and cl != cr: return l if cl > cr else r
+    return {"[]": "|", "][": "|", "{}": "|", "}{": "|", "()": "|", ")(": "|",
+            "/\\": "|"}.get(l + r)  # (FIGlet's \\/ -> Y and >< -> X would put letters in digits)
+
+
+def _overlap(left, right):
+    """How far FIGlet would slide right into left: until they touch, plus one
+    column where the touching characters smush."""
+    best = len(right[0])
+    for a, b in zip(left, right):
+        la, rb = a.rstrip(" "), b.lstrip(" ")
+        n = (len(a) - len(la)) + (len(b) - len(rb))
+        if la and rb and _smush(la[-1], rb[0]): n += 1
+        best = min(best, n)
+    return best
+
+
+SMUSHED = {"3d-ascii"}  # FIGlet fonts whose slanted glyphs interlock, as FIGlet sets them
+# how far short of a full FIGlet smush to stop: 1 = just touching, 2 = one blank
+# column where the glyphs come closest, which keeps the digits easy to tell apart
+SMUSH_SPACE = 2
+
+
+@functools.lru_cache(maxsize=4096)
+def _smush_text(s, style, blank=-1):
+    """s in a FIGlet font, each glyph slid left into the line as FIGlet slides
+    it (until it touches, then one more column where the touching characters
+    smush), less SMUSH_SPACE columns. Glyph number blank (a blinking colon) is
+    left out afterwards without moving anything: each cell remembers which
+    glyphs drew it."""
+    glyphs = FIGLET[style]
+    rows = [[] for _ in glyphs[" "]]  # each cell: {glyph number: character}
+    for n, ch in enumerate(s):
+        g = glyphs.get(ch, glyphs[" "])
+        k = max(0, _overlap(["".join(_cell(c) for c in r) for r in rows], g) - SMUSH_SPACE) if n else 0
+        for row, line in zip(rows, g):
+            start = len(row) - min(k, len(row))
+            for j, c in enumerate(line):
+                if start + j == len(row):
+                    row.append({})
+                if c != " ":
+                    row[start + j][n] = c
+    return ["".join(_cell(c, blank) for c in r) for r in rows]
+
+
+def _cell(drawn, blank=-1):
+    """The character for a cell drawn by these glyphs (in order), less glyph blank."""
+    out = " "
+    for n, c in sorted(drawn.items()):
+        if n != blank:
+            out = c if out == " " else _smush(out, c) or out
+    return out
+
+
+def _smush_line(s, style, blank=-1):
+    """_smush_text, padded on the right to the widest the last field (the
+    seconds, or the minutes in hh:mm) can make it, so a changing second never
+    moves anything to its left or the line's place on screen."""
+    rows = _smush_text(s, style, blank)
+    if len(s) >= 3 and s[-3] == ":" and s[-2:].isdigit():
+        w = max(len(_smush_text(f"{s[:-2]}{v:02d}", style)[0]) for v in range(60))
+        rows = [r.ljust(w) for r in rows]
+    return rows
 
 
 def _even(glyphs):
@@ -499,8 +609,8 @@ def _kern(glyphs, space=1):
     return space - min(trail(a) + lead(b) for x in chars for y in chars
                    for a, b in zip(glyphs[x], glyphs[y]))
 STYLES = ["block", "small", "hash", "shadow", "3d", "smooth", "crt", "dots", "led", "binary",
-          "braille", "sextant", "outline", "double", "neon", "seg", "lcd", "flip", "words",
-          "ascii", "mini", "slant", "ansi", "alligator", "3d-ascii", "text"]
+          "braille", "sextant", "outline", "double", "seg", "lcd", "flip", "words",
+          "ascii", "mini", "slant", "ansi", "alligator", "3d-ascii", "blocks", "text"]
 # s / S skip sextant: its characters are missing from many fonts (-s sextant still works)
 CYCLE = [s for s in STYLES if s != "sextant"]
 FIXED = set(FIGLET) | {"text"}  # styles drawn at one size only
@@ -527,26 +637,26 @@ def font(style, size=1):
     if style == "double": return _outline(big, DOUBLE), 1, size
     if style == "seg": return _grow(_stretch(SEG_RAW, 2 * size), 2 * (size - 1), _SEG_CONT), 1, size
     if style == "lcd": return _grow(_stretch(LCD_RAW, 2 * size), 2 * (size - 1), _LCD_CONT), 1, size
-    if style == "3d": return _extrude(big), 1, 2 * size - 1
+    if style == "3d": return _extrude(big, size), 1, max(2, size)
     if style == "smooth": return _smooth(big), 1, 2 * size
     if style == "crt": return {c: [r.replace("█", "▀") for r in g] for c, g in big.items()}, 2, 2 * size
     if style == "binary":
         g = _dots(_scale(BINARY, size))
         return {**g, ":": [" " * len(g[":"][0])] * len(g[":"]), " ": [" " * len(g[" "][0])] * len(g[" "])}, 1, 2
     if style == "sextant": return _sextant(_scale(FINE, size)), 1, size
-    if style == "neon": return _outline(big), 1, size  # the outline, lit by GLOW (see frame)
     if style == "flip": return _flip(size), 1, 1
     if style == "words": return _half(_scale({**DIGITS, **LETTERS}, size)), 1, size
     if style == "text": return TEXT_FONT, 1, 0
     if style == "ansi":  # digits set tight, as FIGlet does, but a space each side of the colon
         g = _even(ANSI)
         return {**g, ":": [f" {r} " for r in g[":"]]}, 1, _kern(ANSI, 0)
+    if style in SMUSHED: return FIGLET[style], 1, 0  # drawn by _smush_line, not glyph by glyph
     if style in FIGLET: return _even(FIGLET[style]), 1, _kern(FIGLET[style])
     raise KeyError(style)
 
 
 # characters drawn dim: unlit dots, shadows, the glow, the flip cards' fold
-DIM_CHARS = {"dots": "·", "binary": "·", "shadow": "░", "3d": "▒", "flip": "╌"}
+DIM_CHARS = {"dots": "·", "binary": "·", "shadow": "░", "3d": SIDE, "flip": "╌"}
 X256 = dict(  # 256-color cube indices; ignore the terminal theme's ANSI palette
     cyan=51, green=46, yellow=226, red=196, magenta=201, blue=33, white=231,
     orange=208, pink=213, purple=135, lime=154, teal=37, aqua=87, gold=220,
@@ -574,8 +684,7 @@ NUMPAD = {  # keys 1-9 pick an anchor, laid out like a numeric keypad
 ARROWS = {"UP": (-1, 0), "DOWN": (1, 0), "LEFT": (0, -1), "RIGHT": (0, 1)}
 # text attributes: flags in the low 8 bits, then a has-color bit, then the
 # color as 24-bit RGB above it
-# TEXT: interface text, not digits. GLOW: on a background tinted with the color (neon)
-BOLD, DIM, BLINK, TEXT, GLOW = 1, 2, 4, 8, 16
+BOLD, DIM, BLINK, TEXT = 1, 2, 4, 8  # TEXT: interface text, not digits
 HAS_FG = 1 << 8
 
 
@@ -691,11 +800,6 @@ def most_readable(bg):
     return max((c for c in COLORS if c != bg), key=lambda c: contrast(fg_rgb(c, bg), b))
 
 
-def neon_core(c):
-    """A neon tube's core: its color most of the way to white (dark colors stay)."""
-    return tuple(round(x + (255 - x) * 0.45) for x in c) if luminance(c) > 0.1 else c
-
-
 def text_on(b):
     """White or black, whichever stands out more against RGB b."""
     return (255,) * 3 if contrast((255,) * 3, b) >= contrast((0,) * 3, b) else (0,) * 3
@@ -753,6 +857,8 @@ def render(s, style="block", size=1, mono=False, colon=True, prev=None):
     glyphs, xscale, gap = font(style, size)
     height = len(glyphs[" "])
     rows = [""] * height
+    if style in SMUSHED:
+        return _smush_line(s, style, -1 if colon else s.rfind(":"))
     hours = 0 if mono else max(0, s.find(":"))
     blank = -1 if colon else s.rfind(":")
     for n, ch in enumerate(s):
@@ -894,13 +1000,6 @@ class Screen:
         else:
             if fg: codes.append(self.color_code(fg, 38))
             if bg: codes.append(self.color_code(bg, 48))  # every cell gets the background
-        if attr & GLOW and attr & HAS_FG and (self.colors >= 256 or self.truecolor):
-            # neon: the line on a background mixed a little toward its color,
-            # so each tube sits in a soft band (without --bg, a dark terminal is assumed)
-            v = attr >> 9
-            glow, back = (v >> 16 & 255, v >> 8 & 255, v & 255), self.bg or (0, 0, 0)
-            codes.append(self.color_code(neon_core(glow), 38))  # the tube: a paler, hot core
-            codes.append(self.color_code(tuple(round(b + (g - b) * 0.15) for g, b in zip(glow, back)), 48))
         if attr & BOLD: codes.append("1")
         if attr & DIM: codes.append("2")
         if attr & BLINK: codes.append("5")
@@ -950,8 +1049,7 @@ def place(grid, lines, anchor):
         dim = dim[0] if dim else ""
         dim_attr = (attr & ~BOLD) | DIM
         for j, ch in enumerate(t[: max(0, w - x - pad)]):
-            # glow only behind the lines themselves, not the blanks between them
-            grid[y + i][x + pad + j] = (ch, dim_attr if ch in dim else attr if ch != " " else attr & ~GLOW)
+            grid[y + i][x + pad + j] = ("█" if ch == SIDE else ch, dim_attr if ch in dim else attr)
 
 
 HELP = [
@@ -1205,8 +1303,7 @@ def frame(now, spec, fixed, h12, simple, prefix, style, size, attr, mono=False, 
     if nocount:
         spec = None
     dim = DIM_CHARS.get(style, "")
-    if style == "neon":
-        attr |= GLOW
+    digits = attr
     colon = not blink or now.microsecond < 500_000  # blink the seconds colon: on for the first half second
     # flip: for the first quarter second, changed cards are caught mid-turn
     turning = style == "flip" and now.microsecond < 250_000
@@ -1216,7 +1313,7 @@ def frame(now, spec, fixed, h12, simple, prefix, style, size, attr, mono=False, 
     elif style == "words":  # a word clock: the time in words, the countdown in digits
         lines = [(r, attr, dim) for line in word_time(now) for r in render(line, style, size, True)]
     else:
-        lines = [(r, attr, dim) for r in big(fmt_clock(now, h12, secs), fmt_clock(now - timedelta(seconds=1), h12, secs))]
+        lines = [(r, digits, dim) for r in big(fmt_clock(now, h12, secs), fmt_clock(now - timedelta(seconds=1), h12, secs))]
     if spec is None:  # plain clock, no countdown
         if h12:  # AM/PM for the current time, right under the clock
             lines.append((now.strftime("%p"), attr | TEXT | DIM))
@@ -1233,7 +1330,7 @@ def frame(now, spec, fixed, h12, simple, prefix, style, size, attr, mono=False, 
         lines += [("", 0), (label, attr | TEXT | DIM), ("", 0)]
     count = lambda left: fmt_left(left, h12, secs, prefix)
     cd = big(count(left), count(left + 1) if left else None)
-    lines += [(r, attr | BOLD, dim) for r in cd]
+    lines += [(r, digits | BOLD, dim) for r in cd]
     if only and not simple:
         lines += [("", 0), (until, attr | TEXT | DIM)]
     if left == 0 and spec[0] == "rel" and not simple:
