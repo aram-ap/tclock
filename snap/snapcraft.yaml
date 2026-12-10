@@ -1,6 +1,6 @@
 name: tclock
 base: core24
-version: "0.1.2"
+version: "0.1.3"
 summary: Terminal clock with a countdown to a target time
 description: |
   A tty-clock-style terminal clock. Shows the current time in big block digits
