@@ -661,7 +661,7 @@ X256 = dict(  # 256-color cube indices; ignore the terminal theme's ANSI palette
     coral=203, salmon=209, sky=117, mint=121, lavender=183, indigo=63,
     brown=130, gray=245, black=240,
 )
-VERSION = "0.9.2"
+VERSION = "0.9.3"
 # anchor = (row, col) on a 3x3 grid; 0=top/left, 1=middle, 2=bottom/right
 ANCHORS = {
     "tl": (0, 0), "tc": (0, 1), "tr": (0, 2),
