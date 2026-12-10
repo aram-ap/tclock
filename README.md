@@ -136,7 +136,7 @@ tclock -l | --styles | -h | -v
 | `-h`       | show help                                       |
 | `-v`       | show version                                    |
 
-Keys while running: `?` shows all the keys, with the current choice of each toggle in bold and underlined (`12h` / **24h**), a bar with the current settings and the `tclock` command that starts it just this way (a "? help" reminder shows for the first 5 seconds), `q` (or Esc) quits, `c` cycles colors, `r` picks a random color, Ctrl-R randomizes the look (style, colors, effects and vividness, always with readable digits; the size, position, alignment, format, 12h/24h, `T-` and what's shown stay), `C` steps through background colors (starting with none) and `R` picks a random one, `i` inverts the colors (swaps the digit and background colors; pressed again, it puts them back), `t` toggles 12h/24h, `T` toggles the `T-` before the countdown, `o` and `O` show or hide the clock and the countdown (one of them always stays), `f` toggles `hh:mm:ss`/`hh:mm`, `b` toggles the blinking seconds colon, `s` and `S` step to the next and previous digit style, `e` cycles the color effects, `B` cycles the background effects, `{` and `}` make the effects less or more vivid, `+` and `-` make the digits bigger or smaller (`=` and `_` work too), `1`-`9` move the display (laid out like a numpad), and the arrow keys move it one step at a time.
+Keys while running: `?` shows all the keys, with the current choice of each toggle in bold and underlined (`12h` / **24h**), a bar with the current settings and the `tclock` command that starts it just this way (a "? help" reminder shows for the first 5 seconds), `q` (or Esc) quits, `c` cycles colors, `r` picks a random color, Ctrl-Z undoes the last change to the settings and Ctrl-Y redoes it (any change, as far back as 200; handy after a Ctrl-R you liked: Ctrl-R again, then Ctrl-Z to get it back). Because Ctrl-Z is the undo key, it doesn't suspend tclock, except with `--noinput`. Ctrl-R randomizes the look (style, colors, effects and vividness, always with readable digits; the size, position, alignment, format, 12h/24h, `T-` and what's shown stay), `C` steps through background colors (starting with none) and `R` picks a random one, `i` inverts the colors (swaps the digit and background colors; pressed again, it puts them back), `t` toggles 12h/24h, `T` toggles the `T-` before the countdown, `o` and `O` show or hide the clock and the countdown (one of them always stays), `f` toggles `hh:mm:ss`/`hh:mm`, `b` toggles the blinking seconds colon, `s` and `S` step to the next and previous digit style, `e` cycles the color effects, `B` cycles the background effects, `{` and `}` make the effects less or more vivid, `+` and `-` make the digits bigger or smaller (`=` and `_` work too), `1`-`9` move the display (laid out like a numpad), and the arrow keys move it one step at a time.
 
 To keep a look you've set up with the keys, press `y`: it copies the command for what's on screen (for example `tclock -12 -c pink -B flow -s hash -z 2 -a tr +2h`) to the clipboard, and prints it again when you quit, in case your terminal doesn't allow clipboard access. Only the options that differ from the defaults are included.
 
@@ -470,6 +470,8 @@ gave a hex color.
 
 ### Effects
 
+![tclock's color effects running: gradient and rainbow on the block, 3d and smooth styles](docs/effects.gif)
+
 `-e` (or `e` while running) adds a color effect to the digits:
 
 - `gradient`: each block of digits fades from the digit color at the top
@@ -485,7 +487,7 @@ Labels and the help keep the plain digit color. Effects look smoothest on a
 
 ### Background effects
 
-![tclock's background effects: gradient, flow, rainbow, matrix, tubes, stars, fire and dvd](docs/backgrounds.svg)
+![tclock's background effects running: gradient, flow, rainbow, matrix, tubes, stars, fire and dvd](docs/backgrounds.gif)
 
 `-B` (or `B` while running) adds an effect behind or around the clock:
 

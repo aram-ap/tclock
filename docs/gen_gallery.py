@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Generate docs/styles.svg, docs/colors.svg and docs/backgrounds.svg for the README.
+"""Generate docs/styles.svg, docs/colors.svg, docs/backgrounds.gif and docs/effects.gif for the README.
 
 Every character is drawn as shapes (rectangles, circles, lines), not as text in
 a font, so the images look the same in every browser: many fonts lack the block,
@@ -8,7 +8,7 @@ from tclock's own contrast functions, so the dim labels, shadows and unlit dots
 are the shades tclock really draws on a 24-bit terminal.
 """
 import os, sys, unicodedata
-from datetime import datetime
+from datetime import datetime, timedelta
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 import tclock as T
 
@@ -180,8 +180,8 @@ def svg(w, h, body, label):
             f'role="img" aria-label="{label}">\n{defs}{body}\n</svg>\n')
 
 
-def caption(text, x, y, color=(154, 165, 177)):
-    return (f'<text x="{x}" y="{y}" fill="{hexc(color)}" font-family="{FONT}" font-size="13" '
+def caption(text, x, y, color=(154, 165, 177), size=13):
+    return (f'<text x="{x}" y="{y}" fill="{hexc(color)}" font-family="{FONT}" font-size="{size}" '
             f'text-anchor="middle">{text}</text>')
 
 
@@ -265,39 +265,117 @@ def grid_svg(grid, x0, y0, fg, base):
     return "".join(out) + flush()
 
 
-def backgrounds_svg():
-    """Each background effect (-B) a few seconds in, on a small screen."""
+def backgrounds_frames(frames=60, warm=40, every=1):
+    """Every background effect (-B) running side by side: one SVG per 0.1 s
+    step of tclock's own animation, after warm steps to get each one going (the
+    rain falling, the tubes growing). The clock ticks along, and the dvd tile
+    bounces and changes color at the edges as tclock does."""
     import random
-    now, fg, base = datetime(2026, 12, 10, 12, 34, 56), (0, 255, 255), (0, 0, 0)
-    h, w, cols = 15, 60, 2
-    tiles = []
-    for fx in T.BG_EFFECTS[1:]:
-        random.seed(fx)  # the same picture every time
-        lines = T.frame(now, None, None, False, False, False, "small", 1, T.fg_attr(fg))
-        bh, bw = len(lines), max(len(l[0]) for l in lines)
-        b, rect = T.Backdrop(fx), (*T.block_at(h, w, bh, bw, (1, 1)), bh, bw)
-        for k in range(1, 41 if fx != "dvd" else 9):
-            r = b.advance(k * T.Backdrop.STEP, h, w, rect)
-        grid = [[(" ", 0)] * w for _ in range(h)]
-        T.place(grid, lines, (1, 1), r[:2])
-        if fx != "dvd":
-            b.paint(grid, r, 4.0, fg, base)
-        tiles.append((fx, grid))
-    rows = -(-len(tiles) // cols)
-    tw, th = w * CW, h * CH + CH * 2
+    random.seed("backgrounds")  # the same animation every time
+    start, base = datetime(2026, 12, 10, 12, 34, 56), (0, 0, 0)
+    h, w, cols, step = 21, 84, 2, T.Backdrop.STEP  # roomy screens: the clock a small part of each
+    white = T.fg_rgb("white")
+    dvd_colors = [white, (0, 255, 255), (255, 135, 0), (175, 95, 255), (135, 255, 0), (255, 95, 175)]
+    fxs = T.BG_EFFECTS[1:]
+    tiles = {fx: T.Backdrop(fx) for fx in fxs}
+    fg_of = {fx: white for fx in fxs}  # tclock -c white -B ...
+    rows = -(-len(fxs) // cols)
+    tw, th = w * CW, h * CH + CH * 3
     W, H = cols * tw + (cols + 1) * CW, rows * th + (rows + 1) * CW
-    body = [f'<rect width="100%" height="100%" rx="8" fill="#0b0f14"/>']
-    for k, (fx, grid) in enumerate(tiles):
-        x, y = CW + k % cols * (tw + CW), CW + k // cols * (th + CW)
-        body.append(f'<rect x="{x}" y="{y}" width="{tw}" height="{th}" rx="6" fill="{hexc(base)}"/>')
-        body.append(grid_svg(grid, x, y + CH // 2, fg, base))
-        body.append(caption(f"-B {fx}", x + tw / 2, y + th - 10))
-    return svg(W, H, "\n".join(body), "tclock's background effects: " + ", ".join(T.BG_EFFECTS[1:]))
+    for n in range(warm + frames):
+        t = n * step
+        now = start + timedelta(seconds=t)
+        body = [f'<rect width="100%" height="100%" rx="8" fill="#0b0f14"/>']
+        for k, fx in enumerate(fxs):
+            fg = fg_of[fx]
+            lines = T.frame(now, None, None, False, False, False, "small", 1, T.fg_attr(fg))
+            bh, bw = len(lines), max(len(l[0]) for l in lines)
+            b = tiles[fx]
+            r = b.advance(t, h, w, (*T.block_at(h, w, bh, bw, (1, 1)), bh, bw))
+            if b.bounced:  # dvd: a new color at every edge
+                fg_of[fx] = dvd_colors[(dvd_colors.index(fg) + 1) % len(dvd_colors)]
+            if n < warm:
+                continue
+            grid = [[(" ", 0)] * w for _ in range(h)]
+            T.place(grid, lines, (1, 1), r[:2])
+            if fx != "dvd":
+                b.paint(grid, r, t, fg, base)
+            x, y = CW + k % cols * (tw + CW), CW + k // cols * (th + CW)
+            body.append(f'<rect x="{x}" y="{y}" width="{tw}" height="{th}" rx="6" fill="{hexc(base)}"/>')
+            body.append(grid_svg(grid, x, y + CH // 2, fg, base))
+            body.append(caption(f"-B {fx}", x + tw / 2, y + th - 14, size=22))  # still readable drawn small
+        if n >= warm and (n - warm) % every == 0:
+            yield svg(W, H, "\n".join(body), "tclock's background effects: " + ", ".join(fxs))
+
+
+def encode_gif(path, frames, fps, zoom):
+    """A looping GIF from SVG frames: each drawn with rsvg-convert at zoom, then
+    one GIF by ffmpeg, with a palette made for these frames."""
+    import shutil, subprocess, tempfile
+    for tool in ("rsvg-convert", "ffmpeg"):
+        if not shutil.which(tool):
+            sys.exit(f"gen_gallery: {os.path.basename(path)} needs {tool}")
+    with tempfile.TemporaryDirectory() as tmp:
+        for n, frame in enumerate(frames):
+            src = os.path.join(tmp, f"{n:03d}.svg")
+            open(src, "w").write(frame)
+            subprocess.run(["rsvg-convert", "-z", str(zoom), src, "-o", os.path.join(tmp, f"{n:03d}.png")], check=True)
+        subprocess.run(["ffmpeg", "-v", "error", "-y", "-framerate", str(fps), "-i", os.path.join(tmp, "%03d.png"),
+                        "-vf", "split[a][b];[a]palettegen=max_colors=128:stats_mode=full[p];"
+                        "[b][p]paletteuse=dither=none:diff_mode=rectangle", "-loop", "0", path], check=True)
+
+
+def backgrounds_gif(path, frames=60, every=2, zoom=0.625):
+    """docs/backgrounds.gif from backgrounds_frames(). Every other 0.1 s step is
+    kept (5 frames a second), and the frames are drawn at 62.5%, whole pixels
+    per cell (5 x 10) so the gradients show no seams. The gradients change a
+    little everywhere in every frame, so each frame costs nearly a whole
+    picture: fewer, smaller frames keep the file small."""
+    encode_gif(path, backgrounds_frames(frames, every=every), round(1 / T.Backdrop.STEP / every), zoom)
+
+
+def effects_frames(fps=5, seconds=8):
+    """The color effects (-e) on a few styles and backgrounds, one SVG per
+    frame. The rainbow drifts through every hue in 8 seconds, so 8 seconds of
+    frames loop without a jump."""
+    start = datetime(2026, 12, 10, 12, 34, 56)
+    h, w, cols = 13, 80, 2
+    tiles = [  # (caption, style, digit color, background, effect)
+        ("-e gradient", "block", (0, 255, 255), None, "gradient"),
+        ("-e rainbow", "block", (0, 255, 255), None, "rainbow"),
+        ("-e gradient -s 3d -c orange", "3d", T.fg_rgb("orange"), None, "gradient"),
+        ("-e rainbow -s smooth --bg white", "smooth", (0, 255, 255), (255, 255, 255), "rainbow"),
+    ]
+    rows = -(-len(tiles) // cols)
+    tw, th = w * CW, h * CH + CH * 3
+    W, H = cols * tw + (cols + 1) * CW, rows * th + (rows + 1) * CW
+    for n in range(fps * seconds):
+        t = n / fps
+        now = start + timedelta(seconds=int(t))
+        body = [f'<rect width="100%" height="100%" rx="8" fill="#0b0f14"/>']
+        for k, (cap, style, fg, bg, effect) in enumerate(tiles):
+            base = bg or (0, 0, 0)
+            lines = T.frame(now, None, None, False, False, False, style, 1, T.fg_attr(fg))
+            grid = [[(" ", 0)] * w for _ in range(h)]
+            T.place(grid, lines, (1, 1))
+            T.effect_colors(grid, effect, bg, t)
+            x, y = CW + k % cols * (tw + CW), CW + k // cols * (th + CW)
+            body.append(f'<rect x="{x}" y="{y}" width="{tw}" height="{th}" rx="6" fill="{hexc(base)}"/>')
+            body.append(grid_svg(grid, x, y + CH // 2, fg, base))
+            cap_color = (90, 98, 108) if bg and T.text_on(bg) == (0, 0, 0) else (154, 165, 177)  # gray on either
+            body.append(caption(cap, x + tw / 2, y + th - 14, cap_color, size=22))
+        yield svg(W, H, "\n".join(body), "tclock's color effects: gradient and rainbow, on several styles")
 
 
 if __name__ == "__main__":
     here = os.path.dirname(os.path.abspath(__file__))
-    for name, make in (("styles.svg", styles_svg), ("colors.svg", colors_svg), ("backgrounds.svg", backgrounds_svg)):
+    for name, make in (("styles.svg", styles_svg), ("colors.svg", colors_svg)):
         path = os.path.join(here, name)
         open(path, "w").write(make())
         print("wrote", path)
+    path = os.path.join(here, "backgrounds.gif")
+    backgrounds_gif(path)
+    print("wrote", path)
+    path = os.path.join(here, "effects.gif")
+    encode_gif(path, effects_frames(), 5, 0.625)
+    print("wrote", path)

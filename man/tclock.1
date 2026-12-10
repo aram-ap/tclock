@@ -312,6 +312,15 @@ contrast. The size, position and line alignment stay as they are, and so does wh
 the clock shows: the format, 12- or 24-hour time, the T\- prefix and whether
 the clock and the countdown are shown.
 .TP
+.BR Ctrl\-Z " / " Ctrl\-Y
+Undo the last change to the settings, or redo one that was undone. Any change
+counts (color, style, effects, size, position and the toggles), up to 200
+back. After a Ctrl\-R you liked and another one you didn't, Ctrl\-Z brings
+the first back. Because Ctrl\-Z is the undo key, it does not suspend tclock,
+except with
+.BR \-\-noinput ,
+where the keys do nothing.
+.TP
 .B C
 Step to the next background color. The cycle starts with none (the
 terminal's own background).

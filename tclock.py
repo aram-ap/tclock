@@ -33,7 +33,7 @@ TARGET  11:30am, 17:00, +90m, +1h30m, +2d, -01:30:00 (none: just the clock)
   -h, -v              help / version
 
 Keys: press ? while running (y copies the command for what's on screen,
-Ctrl-R randomizes the look).
+Ctrl-R randomizes the look, Ctrl-Z / Ctrl-Y undo and redo).
 More: man tclock, or the README.
 """
 import base64, colorsys, functools, math, os, random, re, select, shlex, signal, sys, termios, time, tty
@@ -948,13 +948,14 @@ class Screen:
     every row that changed is rewritten whole, from the first column.
     """
 
-    def __init__(self):
+    def __init__(self, keys_for_undo=False):
         self.fd = sys.stdin.fileno()
         self.prev, self.shape = [], None
         self.bg = None  # background RGB, or None for the terminal's own
         self.truecolor = os.environ.get("COLORTERM", "").lower() in ("truecolor", "24bit")
         self.colors = self._colors()
         self.codes = {}  # sgr() results
+        self.keys_for_undo = keys_for_undo  # Ctrl-Z and Ctrl-Y as keys, not suspend
 
     @staticmethod
     def _colors():
@@ -971,6 +972,13 @@ class Screen:
 
     def start(self):
         tty.setcbreak(self.fd)  # keys arrive one at a time, unechoed; Ctrl-C still works
+        if self.keys_for_undo:  # Ctrl-Z undoes and Ctrl-Y redoes: turn off the suspend keys
+            attrs = termios.tcgetattr(self.fd)
+            off = os.fpathconf(self.fd, "PC_VDISABLE")
+            for name in ("VSUSP", "VDSUSP"):  # VDSUSP (Ctrl-Y) exists on BSD and macOS only
+                if hasattr(termios, name):
+                    attrs[6][getattr(termios, name)] = bytes([off & 0xFF])
+            termios.tcsetattr(self.fd, termios.TCSANOW, attrs)
         self.write("\x1b[?1049h\x1b[?25l")  # alternate screen, hide cursor
         self.shape = None  # redraw everything on the next frame
 
@@ -989,7 +997,8 @@ class Screen:
         self.stop()
 
     def _suspend(self, *_):
-        """Ctrl-Z: give the shell a normal terminal, and take it back on resume."""
+        """Suspended (Ctrl-Z with --noinput, or a SIGTSTP from elsewhere): give the
+        shell a normal terminal, and take it back on resume."""
         self.stop()
         signal.signal(signal.SIGTSTP, signal.SIG_DFL)
         os.kill(os.getpid(), signal.SIGTSTP)
@@ -1131,6 +1140,7 @@ HELP = [
     ("c", "cycle color"),
     ("r", "random color"),
     ("Ctrl-R", "randomize the look"),
+    ("Ctrl-Z / Y", "undo / redo a change"),
     ("C / R", "next / random background"),
     ("i", "swap the digit and background colors: on / off"),
     ("t", "toggle 12h / 24h"),
@@ -1384,7 +1394,10 @@ def backdrop_palette(kind, fg, base, vivid=VIVID, n=48):
         L = min(max(oklab(base)[0], 0.28 + 0.17 * s), 0.92 - 0.1 * s)
         colors = [oklch(L, 0.04 + 0.12 * s, i / n) for i in range(n)]
     else:
-        a, b = mix_ok(base, fg, 0.2 + 0.4 * s), mix_ok(base, hue_of(fg, 0.15), 0.18 + 0.34 * s)
+        # tints of the digit color; white, gray or black digits have no hue to
+        # tint with (the gradient would be all gray), so they get blue to teal
+        tint = fg if _chroma(fg) >= 0.03 else oklch(0.72, 0.13, 0.55)
+        a, b = mix_ok(base, tint, 0.2 + 0.4 * s), mix_ok(base, hue_of(tint, 0.15), 0.18 + 0.34 * s)
         colors = [mix_ok(a, b, i / (n - 1)) for i in range(n)]
     need = min(contrast_floor(vivid), 0.85 * contrast(fg, base)) - 0.005
     for i in range(21):
@@ -1622,6 +1635,10 @@ def main(scr, spec, color, h12, anchor, simple=False, prefix=False, style="block
     backdrop = Backdrop(bgfx)
     own_color = color  # dvd recolors the clock at every bounce; this is the color to go back to
     copied, notice = None, ("", 0)  # y: the command copied, and a note about it until a time
+    # Ctrl-Z / Ctrl-Y: the settings before each change, and the ones undone
+    look = lambda: (own_color if bgfx == "dvd" else color, bg, style, size, effect, bgfx, vivid, anchor,
+                    align, h12, secs, blink, prefix, only, nocount, inverted)
+    undo, redo, last = [], [], None
     inverted = None  # after i: ((color, bg) before, (color, bg) after), so a second i restores exactly
     while True:
         keys = scr.keys(0.1)  # also paces the loop
@@ -1633,6 +1650,22 @@ def main(scr, spec, color, h12, anchor, simple=False, prefix=False, style="block
                                       nocount)
         fits = lambda ls: max(len(l[0]) for l in ls) <= w - 2 and len(ls) <= h
         for k in keys:
+            if last is None: last = look()
+            if k in ("\x1a", "\x19"):  # Ctrl-Z: back to the settings before; Ctrl-Y: forward again
+                src, dst = (undo, redo) if k == "\x1a" else (redo, undo)
+                if src:
+                    dst.append(look())
+                    (color, bg, style, size, effect, new_fx, vivid, anchor, align, h12, secs, blink,
+                     prefix, only, nocount, inverted) = src.pop()
+                    shown, own_color = size, color
+                    if new_fx != bgfx: backdrop = Backdrop(new_fx)
+                    bgfx = new_fx
+                    scr.bg, scr.shape = (bg_rgb(bg) if bg else None), None
+                    shown_colors = allowed(bg) if bg else COLORS
+                    last = look()
+                notice = (("undo" if k == "\x1a" else "redo") if src else
+                          ("nothing to undo" if k == "\x1a" else "nothing to redo"), time.monotonic() + 1.5)
+                continue
             if k == "ESC" and show_help: show_help = False
             elif k in ("q", "ESC"): return copied
             if k == "?": show_help = not show_help
@@ -1707,6 +1740,12 @@ def main(scr, spec, color, h12, anchor, simple=False, prefix=False, style="block
             if k in ARROWS:
                 dy, dx = ARROWS[k]
                 anchor = (min(2, max(0, anchor[0] + dy)), min(2, max(0, anchor[1] + dx)))
+            now_look = look()
+            if now_look != last:  # a change: it can be undone, and what was undone is gone
+                undo.append(last)
+                del undo[:-200]
+                redo.clear()
+                last = now_look
         hint_on = not (simple or noinput) and time.monotonic() - born < HINT_SECONDS
         attr = fg_attr(fg_rgb(color, bg))  # c / r / C / R may have changed the colors
         grid = [[(" ", 0)] * w for _ in range(h)]
@@ -1999,7 +2038,7 @@ def cli():
     if not (sys.stdin.isatty() and sys.stdout.isatty()):
         sys.exit("tclock: needs a terminal")
     try:
-        with Screen() as scr:
+        with Screen(keys_for_undo=not noinput) as scr:  # with --noinput, Ctrl-Z still suspends
             copied = main(scr, spec, color, h12, position, simple, prefix, style, size, noinput, mono,
                           secs, blink, bg, only, effect, bgfx, align, vivid, target)
         if copied:  # y: also in the scrollback, for terminals without clipboard access
