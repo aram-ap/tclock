@@ -1,13 +1,14 @@
 #!/usr/bin/env python3
 """tclock: tty-clock style clock, with an optional countdown to a target time underneath.
 
-usage: tclock [-c COLOR] [-t] [TARGET]     e.g. tclock 11:30am | tclock 17:00 | tclock +90m
+usage: tclock [-12|-24] [-c COLOR] [TARGET]     e.g. tclock 11:30am | tclock 17:00 | tclock +90m
   TARGET  optional; without it, just the clock is shown.
           HH:MM, HH:MM:SS, 11:30am/pm, or +90m / +1h30m / +45s (relative)
-  -t      show current time in 12h format
+  -12     12-hour display (AM/PM);  -t is an alias
+  -24     24-hour display (default)
   -c      color name (default cyan); run with -l to list them
   -l      list colors;  -v  version
-Keys: q quit, c cycle color.
+Keys: q quit, c cycle color, t toggle 12h/24h.
 """
 import curses, re, sys, time
 from datetime import datetime, timedelta
@@ -98,8 +99,9 @@ def main(scr, spec, color, h12):
         k = scr.getch()
         if k in (ord("q"), 27): return
         if k == ord("c"): ci = (ci + 1) % len(COLORS)
+        if k == ord("t"): h12 = not h12
         now = datetime.now()
-        key = (now.second, k, ci, scr.getmaxyx())
+        key = (now.second, k, ci, h12, scr.getmaxyx())
         if key == last and k == -1: continue
         last = key
         attr = curses.color_pair(ci + 1)
@@ -107,7 +109,10 @@ def main(scr, spec, color, h12):
         h, w = scr.getmaxyx()
         clock = now.strftime("%I:%M:%S" if h12 else "%H:%M:%S")
         if spec is None:  # plain clock, no countdown
-            draw(scr, render(clock), max(0, (h - 5) // 2), attr)
+            y = max(0, (h - 6 if h12 else h - 5) // 2)
+            draw(scr, render(clock), y, attr)
+            if h12:
+                center(scr, y + 6, now.strftime("%p"), curses.A_DIM)
             scr.refresh()
             continue
         target = next_target(spec, now, fixed)
@@ -119,7 +124,8 @@ def main(scr, spec, color, h12):
         total = 5 + 2 + 1 + 5
         y = max(0, (h - total) // 2)
         draw(scr, render(clock), y, attr)
-        center(scr, y + 6, f"until {target.strftime('%-I:%M:%S %p' if h12 else '%H:%M:%S')}", curses.A_DIM)
+        until = f"until {target.strftime('%-I:%M:%S %p' if h12 else '%H:%M:%S')}"
+        center(scr, y + 6, f"{now.strftime('%p')} · {until}" if h12 else until, curses.A_DIM)
         draw(scr, render(f"{hh:02d}:{mm:02d}:{ss:02d}"), y + 8, attr | curses.A_BOLD)
         if left == 0 and spec[0] == "rel":
             center(scr, y + 14, "time's up!", curses.A_BOLD | curses.A_BLINK)
@@ -130,8 +136,11 @@ def cli():
     args, color, h12, target = sys.argv[1:], "cyan", False, None
     while args:
         a = args.pop(0)
-        if a == "-c": color = args.pop(0)
-        elif a == "-t": h12 = True
+        if a == "-c":
+            if not args: print(__doc__); sys.exit(1)
+            color = args.pop(0)
+        elif a in ("-12", "-t"): h12 = True
+        elif a == "-24": h12 = False
         elif a in ("-v", "--version"): print("tclock", VERSION); sys.exit()
         elif a == "-l": print(*COLORS); sys.exit()
         elif a in ("-h", "--help"): print(__doc__); sys.exit()

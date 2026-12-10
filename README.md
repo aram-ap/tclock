@@ -107,7 +107,7 @@ This installs the script to `$PREFIX/bin` and the man page to
 ## Usage
 
 ```
-tclock [-t] [-c COLOR] [TARGET]
+tclock [-12|-24] [-c COLOR] [TARGET]
 tclock -l | -h | -v
 ```
 
@@ -119,20 +119,21 @@ tclock -l | -h | -v
 
 | Option     | Meaning                                         |
 | ---------- | ----------------------------------------------- |
-| `-t`       | show the current time in 12-hour format         |
+| `-12`      | 12-hour display with AM/PM (`-t` is an alias)   |
+| `-24`      | 24-hour display (the default)                   |
 | `-c COLOR` | color name (default `cyan`)                     |
 | `-l`       | list color names and exit                       |
 | `-h`       | show help                                       |
 | `-v`       | show version                                    |
 
-Keys while running: `q` (or Esc) quits, `c` cycles colors.
+Keys while running: `q` (or Esc) quits, `c` cycles colors, `t` toggles 12h/24h.
 
 ### Examples
 
 ```sh
 tclock                      # just the clock, no countdown
 tclock 11:30am              # at 8:30am the countdown reads 03:00:00
-tclock -t -c orange 17:00   # 12-hour clock, orange, count down to 5pm
+tclock -12 -c orange 17:00  # 12-hour clock, orange, count down to 5pm
 tclock +25m                 # pomodoro-style timer
 ```
 

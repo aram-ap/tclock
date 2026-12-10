@@ -3,7 +3,7 @@
 tclock \- terminal clock with an optional countdown to a target time
 .SH SYNOPSIS
 .B tclock
-[\fB\-t\fR] [\fB\-c\fR \fICOLOR\fR] [\fITARGET\fR]
+[\fB\-12\fR|\fB\-24\fR] [\fB\-c\fR \fICOLOR\fR] [\fITARGET\fR]
 .br
 .B tclock
 \fB\-l\fR | \fB\-h\fR | \fB\-v\fR
@@ -46,8 +46,11 @@ Time from now. Any part may be omitted, e.g.
 .BR +45s .
 .SH OPTIONS
 .TP
-.B \-t
-Show the current time in 12-hour format.
+.B \-12
+Show times in 12-hour format with an AM/PM indicator. \fB\-t\fR is an alias.
+.TP
+.B \-24
+24-hour format. This is the default.
 .TP
 .BI \-c " COLOR"
 Set the display color. The default is
@@ -70,6 +73,9 @@ Quit (Esc also works).
 .TP
 .B c
 Cycle through the colors.
+.TP
+.B t
+Toggle between 12-hour and 24-hour display.
 .SH COLORS
 Colors are fixed 256-color palette entries, so the terminal theme does not
 change them. On terminals with fewer than 256 colors, tclock falls back to the
@@ -85,7 +91,7 @@ if the arguments are missing or invalid.
 .nf
 tclock 11:30am
 tclock
-tclock \-t \-c orange 17:00
+tclock \-12 \-c orange 17:00
 tclock +25m
 .fi
 .SH SEE ALSO
