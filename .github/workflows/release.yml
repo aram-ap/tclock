@@ -10,6 +10,8 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: make deb
-      - run: gh release create "$GITHUB_REF_NAME" dist/*.deb --generate-notes
+      - run: |
+          gh release create "$GITHUB_REF_NAME" dist/*.deb \
+            --notes "tclock $GITHUB_REF_NAME. On Ubuntu/Debian, install with sudo apt install ./tclock_*_all.deb"
         env:
           GH_TOKEN: ${{ github.token }}
