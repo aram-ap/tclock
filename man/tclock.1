@@ -81,10 +81,17 @@ second and blank for the second half. In
 format the only colon blinks. The other colons stay put, and nothing moves.
 .TP
 .BI \-c " COLOR"
-Set the display color. The default is
-.BR cyan .
+Set the digit color: a name (the default is
+.BR cyan ;
+see
+.BR \-l ),
+or a hex or RGB value such as
+.BR #ff8800 ,
+.B #f80
+or
+.BR "rgb(255, 136, 0)" .
 See
-.BR \-l .
+.BR COLORS .
 .TP
 .BI \-s ", " \-\-style " STYLE"
 Choose how the digits are drawn. The default is
@@ -141,7 +148,7 @@ Start with a random color instead of cyan. A later
 overrides it.
 .TP
 .BI \-\-bg " COLOR"
-Fill the screen with a background color, from the same names as
+Fill the screen with a background color, in the same forms as
 .BR \-c .
 See
 .BR BACKGROUNDS .
@@ -175,7 +182,9 @@ Quit (Esc also works).
 Cycle through the colors.
 .TP
 .B r
-Switch to a random color (never the current one, and never black).
+Switch to a random color from the named colors, black and white included.
+It is never the current color, and with a background set it is only a color
+readable on it (never the background color itself).
 .TP
 .B C
 Step to the next background color. The cycle starts with none (the
@@ -262,11 +271,40 @@ Seven-segment digits drawn with _ and |, plain ASCII.
 .B lcd
 Seven-segment digits drawn with heavy box-drawing lines.
 .SH COLORS
-Colors are fixed 256-color palette entries, so the terminal theme does not
-change them. On terminals with fewer than 256 colors, tclock falls back to the
-basic ANSI colors it has names for. Others become white.
+Named colors are fixed 256-color palette entries, so the terminal theme does not
+change them.
 Names: cyan green yellow red magenta blue white orange pink purple lime teal
 aqua gold coral salmon sky mint lavender indigo brown gray black.
+.PP
+.B \-c
+and
+.B \-\-bg
+also take
+.BR #rrggbb ,
+.BR rrggbb ,
+.BR #rgb ,
+.B rgb(\fIr\fP, \fIg\fP, \fIb\fP)
+or
+.IR r , g , b .
+These are drawn exactly on terminals that set
+.B COLORTERM
+to
+.B truecolor
+or
+.BR 24bit ,
+as the nearest 256-color entry on 256-color terminals, and as the nearest
+basic ANSI color otherwise.
+.PP
+The interface text (the "until" line, AM/PM, "? help", the help screen and
+"time's up!") is drawn in the digit color, the labels in a dimmer shade.
+.PP
+.B r
+picks a random named color, black and white included, never the current one;
+with a background set, only colors readable on it.
+.B c
+and
+.B r
+start from the named colors even after a hex color.
 .SH BACKGROUNDS
 With
 .BR \-\-bg ,
@@ -275,7 +313,8 @@ tclock picks every other color to stay readable against the background. If
 is not given and the default cyan would be hard to see (under 3:1 contrast),
 the digits use the color that stands out most. A color given with
 .B \-c
-is kept unless it is the background color itself. The
+is kept unless it is the background color itself, or close enough to be
+unreadable (under 1.1:1). The
 .B c
 and
 .B r
@@ -285,13 +324,13 @@ and
 .B R
 keys change the background while running; if the digits would be hard to read
 on it, they switch to the color that stands out most. The "until" line, AM/PM and the "? help"
-reminder get a muted color of at least 4.5:1. The shadow and unlit dots fade the
-digit color toward the background, never below 1.6:1, and plain text is black
-or white. On a light background,
+reminder get a muted shade of the digit color of at least 4.5:1 (or the
+digits' own contrast, if lower). The shadow and unlit dots fade the
+digit color toward the background, never below 1.6:1. On a light background,
 .B black
 is true black instead of the gray used on dark terminals. This needs a
-256-color terminal; with fewer colors the basic ANSI background is used and dim
-text uses the terminal's dim attribute.
+256-color or 24-bit terminal; with 8 colors the nearest basic ANSI background is
+used and dim text uses the terminal's dim attribute.
 .SH EXIT STATUS
 .B 0
 on success,

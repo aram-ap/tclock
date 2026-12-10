@@ -13,9 +13,10 @@ usage: tclock [-12|-24] [-f FORMAT] [-b] [-c COLOR|-r] [--bg COLOR] [-s STYLE] [
           (an hh:mm countdown rounds up to the minute); the f key toggles it
   -b      blink the seconds colon (the only colon in hh:mm) once a second
           (long form: --blink; the b key toggles it)
-  -c      color name (default cyan); run with -l to list them
+  -c      digit color: a name (default cyan; -l lists them), #rrggbb, #rgb or
+          rgb(r, g, b); shown exactly on 24-bit terminals, else the closest color
   -r      start with a random color (the r key picks another)
-  --bg    background color for the whole screen, from the same names as -c
+  --bg    background color for the whole screen, in the same forms as -c
           (default: the terminal's own); other colors adjust to stay readable;
           the C and R keys step through backgrounds or pick a random one
   -s      digit style: block (default), small, hash, shadow, dots,
@@ -282,8 +283,15 @@ NUMPAD = {  # keys 1-9 pick an anchor, laid out like a numeric keypad
     "1": (2, 0), "2": (2, 1), "3": (2, 2),
 }
 ARROWS = {"UP": (-1, 0), "DOWN": (1, 0), "LEFT": (0, -1), "RIGHT": (0, 1)}
-# text attributes: flags in the low bits, color (index into COLORS, plus 1) above
-BOLD, DIM, BLINK = 1, 2, 4
+# text attributes: flags in the low 8 bits, then a has-color bit, then the
+# color as 24-bit RGB above it
+BOLD, DIM, BLINK, TEXT = 1, 2, 4, 8  # TEXT: interface text, not digits
+HAS_FG = 1 << 8
+
+
+def fg_attr(rgb):
+    r, g, b = rgb
+    return HAS_FG | ((r << 16 | g << 8 | b) << 9)
 # backgrounds use the same palette, except black: true black (16) behind the
 # digits, where the foreground "black" is a gray so it shows on dark terminals
 BG256 = {**X256, "black": 16}
@@ -315,50 +323,81 @@ def nearest256(c):
     return min(range(16, 256), key=lambda n: sum((x - y) ** 2 for x, y in zip(rgb256(n), c)))
 
 
+# basic ANSI colors, approximately (themes vary), for terminals without 256
+ANSI8_RGB = [(0, 0, 0), (205, 0, 0), (0, 205, 0), (205, 205, 0),
+             (0, 0, 238), (205, 0, 205), (0, 205, 205), (229, 229, 229)]
+
+
+def nearest8(c):
+    return min(range(8), key=lambda n: sum((x - y) ** 2 for x, y in zip(ANSI8_RGB[n], c)))
+
+
+def parse_color(s):
+    """A color name, or an (r, g, b) tuple from #rrggbb, #rgb, rgb(r, g, b) or
+    r,g,b; None if s is none of these."""
+    s = s.strip().lower()
+    if s in COLORS:
+        return s
+    m = re.fullmatch(r"#?([0-9a-f]{6})", s) or re.fullmatch(r"#([0-9a-f]{3})", s)
+    if m:
+        h = m[1] if len(m[1]) == 6 else "".join(c * 2 for c in m[1])
+        return tuple(int(h[k: k + 2], 16) for k in (0, 2, 4))
+    m = re.fullmatch(r"(?:rgb\()?\s*(\d{1,3})\s*,\s*(\d{1,3})\s*,\s*(\d{1,3})\s*\)?", s)
+    if m and all(int(v) <= 255 for v in m.groups()):
+        return tuple(int(v) for v in m.groups())
+    return None
+
+
+def bg_rgb(bg):
+    """RGB of a background: a name or an (r, g, b) tuple."""
+    return bg if isinstance(bg, tuple) else rgb256(BG256[bg])
+
+
+def fg_rgb(col, bg=None):
+    """RGB of a digit color (name or tuple) on background bg. "black" is a gray
+    so it shows on dark terminals; on a light chosen background it is true black."""
+    if isinstance(col, tuple):
+        return col
+    if col == "black" and bg and text_on(bg_rgb(bg)) == (0, 0, 0):
+        return (0, 0, 0)
+    return rgb256(X256[col])
+
+
 @functools.lru_cache(maxsize=None)
-def blend_until(fg, bg, start, need):
-    """Palette index for fg mixed into bg, starting at weight start and moving
-    toward fg until the contrast against bg reaches need (or fg itself)."""
-    f, b = rgb256(fg), rgb256(bg)
+def blend_until(fg, bg, start, need, quantize):
+    """RGB of fg mixed into bg, starting at weight start and moving toward fg
+    until the contrast against bg reaches need (or fg itself). With quantize,
+    each step is snapped to the 256-color palette first, so the contrast holds
+    for the color actually drawn."""
     for i in range(int(start * 20), 21):
         t = i / 20
-        n = nearest256(tuple(round(y + (x - y) * t) for x, y in zip(f, b)))
-        if contrast(rgb256(n), b) >= need:
-            return n
+        c = tuple(round(y + (x - y) * t) for x, y in zip(fg, bg))
+        if quantize:
+            c = rgb256(nearest256(c))
+        if contrast(c, bg) >= need:
+            return c
     return fg
 
 
-def fg256(name, bg=None):
-    """Palette index for digit color name on background name bg. "black" is a
-    gray so it shows on dark terminals; on a light chosen background it can be
-    true black."""
-    if name == "black" and bg and text_on(BG256[bg]) == 16:
-        return 16
-    return X256[name]
-
-
 def readable(bg, need):
-    """Colors that stand out at least need:1 against background bg."""
-    b = rgb256(BG256[bg])
-    return [c for c in COLORS if c != bg and contrast(rgb256(fg256(c, bg)), b) >= need]
+    """Named colors that stand out at least need:1 against background bg."""
+    b = bg_rgb(bg)
+    return [c for c in COLORS if c != bg and contrast(fg_rgb(c, bg), b) >= need]
 
 
 def most_readable(bg):
-    """The color that stands out most against background bg."""
-    b = rgb256(BG256[bg])
-    return max((c for c in COLORS if c != bg), key=lambda c: contrast(rgb256(fg256(c, bg)), b))
+    """The named color that stands out most against background bg."""
+    b = bg_rgb(bg)
+    return max((c for c in COLORS if c != bg), key=lambda c: contrast(fg_rgb(c, bg), b))
 
 
-def text_on(bg):
-    """White or black, whichever stands out more against palette index bg."""
-    return 231 if contrast((255,) * 3, rgb256(bg)) >= contrast((0,) * 3, rgb256(bg)) else 16
+def text_on(b):
+    """White or black, whichever stands out more against RGB b."""
+    return (255,) * 3 if contrast((255,) * 3, b) >= contrast((0,) * 3, b) else (0,) * 3
 
 
-ANSI8 = dict(black=0, red=1, green=2, yellow=3, blue=4, magenta=5, cyan=6, white=7)
 HINT_SECONDS = 5  # the "? help" reminder disappears after this long
 COLORS = list(X256)
-# "r" / -r pick from these; "black" is left out because it vanishes on dark backgrounds
-RANDOM_POOL = [c for c in COLORS if c != "black"]
 
 
 def parse_target(s):
@@ -431,7 +470,8 @@ class Screen:
     def __init__(self):
         self.fd = sys.stdin.fileno()
         self.prev, self.shape = [], None
-        self.bg = None  # background color name, or None for the terminal's own
+        self.bg = None  # background RGB, or None for the terminal's own
+        self.truecolor = os.environ.get("COLORTERM", "").lower() in ("truecolor", "24bit")
         self.colors = self._colors()
 
     @staticmethod
@@ -498,26 +538,42 @@ class Screen:
                 i += 1
         return keys
 
+    def color_code(self, rgb, layer):
+        """SGR parameters for rgb as a foreground (38) or background (48), in the
+        closest form the terminal supports: exact, 256-color, or basic ANSI."""
+        if self.truecolor:
+            return f"{layer};2;{rgb[0]};{rgb[1]};{rgb[2]}"
+        if self.colors >= 256:
+            return f"{layer};5;{nearest256(rgb)}"
+        return str(layer - 8 + nearest8(rgb))  # 30-37 / 40-47
+
     def sgr(self, attr):
         codes = ["0"]
-        fg = COLORS[(attr >> 8) - 1] if attr >> 8 else None
-        if self.bg and self.colors >= 256:
+        fg = None
+        if attr & HAS_FG:
+            v = attr >> 9
+            fg = (v >> 16 & 255, v >> 8 & 255, v & 255)
+        bg = self.bg
+        if bg and (self.colors >= 256 or self.truecolor):
             # on a chosen background, pick every text color for contrast against
             # it instead of trusting the terminal's default text color and dim
-            bg = BG256[self.bg]
-            if attr & DIM and fg:  # shadow, unlit dots: the color faded toward the bg
-                n = blend_until(fg256(fg, self.bg), bg, 0.4, 1.6)
+            q = not self.truecolor  # check contrast on the palette color actually drawn
+            if attr & DIM and fg and attr & TEXT:
+                # muted labels in the digit color: as readable as 4.5:1, or as the
+                # digits themselves if those are fainter
+                need = min(4.5, contrast(fg, bg)) - 0.01
+                fg = blend_until(fg, bg, 0.6, need, q)
+            elif attr & DIM and fg:  # shadow, unlit dots: the color faded toward the bg
+                fg = blend_until(fg, bg, 0.4, 1.6, q)
             elif attr & DIM:  # labels, hints: muted, but readable
-                n = blend_until(text_on(bg), bg, 0.55, 4.5)
-            else:  # digits keep their color; plain text gets white or black
-                n = fg256(fg, self.bg) if fg else text_on(bg)
-            codes.append(f"38;5;{n};48;5;{bg}")
+                fg = blend_until(text_on(bg), bg, 0.55, 4.5, q)
+            elif not fg:  # plain text: white or black
+                fg = text_on(bg)
+            codes += [self.color_code(fg, 38), self.color_code(bg, 48)]
             attr &= ~DIM  # the color already does the dimming
         else:
-            if fg:
-                codes.append(f"38;5;{X256[fg]}" if self.colors >= 256 else str(30 + ANSI8.get(fg, 7)))
-            if self.bg:  # every cell, blank or not, gets the background
-                codes.append(str(40 + ANSI8.get(self.bg, 0)))
+            if fg: codes.append(self.color_code(fg, 38))
+            if bg: codes.append(self.color_code(bg, 48))  # every cell gets the background
         if attr & BOLD: codes.append("1")
         if attr & DIM: codes.append("2")
         if attr & BLINK: codes.append("5")
@@ -593,16 +649,16 @@ def help_lines(attr):
     kw = max(len(k) for k, _ in HELP)
     rows = [(f"{k:<{kw}}  {d}") for k, d in HELP]
     bw = max(len(r) for r in rows)
-    lines = [("tclock keys".ljust(bw), attr | BOLD), ("", 0)]
-    lines += [(r.ljust(bw), 0) for r in rows]
+    lines = [("tclock keys".ljust(bw), attr | TEXT | BOLD), ("", 0)]
+    lines += [(r.ljust(bw), attr | TEXT) for r in rows]
     return lines
 
 
-def hint(grid, anchor):
+def hint(grid, anchor, attr):
     """The '? help' reminder: bottom-left, or top-left if the clock is at the bottom."""
     row = grid[0] if anchor[0] == 2 else grid[-1]
     for j, ch in enumerate("? help"[: len(grid[0]) - 1]):
-        row[j] = (ch, DIM)
+        row[j] = (ch, attr | TEXT | DIM)
 
 
 def fmt_clock(now, h12, secs=True):
@@ -614,10 +670,11 @@ def fmt_clock(now, h12, secs=True):
 
 def main(scr, spec, color, h12, anchor, simple=False, prefix=False, style="block", size=1,
          noinput=False, mono=False, secs=True, blink=False, bg=None, only=False):
-    ci = COLORS.index(color)
-    scr.bg = bg
+    scr.bg = bg_rgb(bg) if bg else None
     # c / r only pick colors that stand out against the background
     shown_colors = readable(bg, 2.0) if bg else COLORS
+    if color is None:  # -r: a random allowed color
+        color = random.choice(shown_colors)
     start = datetime.now()
     fixed = start + spec[1] if spec and spec[0] == "rel" else None
     show_help = False
@@ -628,28 +685,29 @@ def main(scr, spec, color, h12, anchor, simple=False, prefix=False, style="block
         if noinput: keys = []  # ignore every key (read anyway, so none reach the shell); only Ctrl-C quits
         now = datetime.now()
         h, w = scr.size()
-        attr = (ci + 1) << 8
+        attr = fg_attr(fg_rgb(color, bg))
         build = lambda sz, pre: frame(now, spec, fixed, h12, simple, pre, style, sz, attr, mono, secs, blink, only)
         fits = lambda ls: max(len(l[0]) for l in ls) <= w - 2 and len(ls) <= h
         for k in keys:
             if k == "ESC" and show_help: show_help = False
             elif k in ("q", "ESC"): return
             if k == "?": show_help = not show_help
+            # c / r work through the named colors (from a custom color, c starts at the first)
             if k == "c":
-                ci = COLORS.index(next(c for c in COLORS[ci + 1:] + COLORS if c in shown_colors))
+                after = COLORS[COLORS.index(color) + 1:] if color in COLORS else []
+                color = next(c for c in after + COLORS if c in shown_colors)
             if k == "r":
-                ci = COLORS.index(random.choice([c for c in RANDOM_POOL if c != COLORS[ci] and c in shown_colors]
-                                                or shown_colors))
+                color = random.choice([c for c in shown_colors if c != color] or shown_colors)
             if k in ("C", "R"):  # background: C steps through none + every color, R picks one
                 if k == "C":
-                    backs = [None] + COLORS
-                    bg = backs[(backs.index(bg) + 1) % len(backs)]
+                    backs = [None] + COLORS  # from a custom background, C goes to the first color
+                    bg = backs[(backs.index(bg) + 1) % len(backs) if bg in backs else 1]
                 else:
                     bg = random.choice([c for c in COLORS if c != bg])
-                scr.bg, scr.shape = bg, None  # every cell changes color: redraw it all
+                scr.bg, scr.shape = (bg_rgb(bg) if bg else None), None  # every cell changes: redraw all
                 shown_colors = readable(bg, 2.0) if bg else COLORS
-                if COLORS[ci] not in shown_colors:  # the digits would fade into it
-                    ci = COLORS.index(most_readable(bg))
+                if bg and contrast(fg_rgb(color, bg), bg_rgb(bg)) < 2.0:  # the digits would fade into it
+                    color = most_readable(bg)
             if k == "t": h12 = not h12
             if k == "f": secs = not secs
             if k == "b": blink = not blink
@@ -666,7 +724,7 @@ def main(scr, spec, color, h12, anchor, simple=False, prefix=False, style="block
                 dy, dx = ARROWS[k]
                 anchor = (min(2, max(0, anchor[0] + dy)), min(2, max(0, anchor[1] + dx)))
         hint_on = not (simple or noinput) and time.monotonic() - born < HINT_SECONDS
-        attr = (ci + 1) << 8  # c / r may have changed the color
+        attr = fg_attr(fg_rgb(color, bg))  # c / r / C / R may have changed the colors
         grid = [[(" ", 0)] * w for _ in range(h)]
         if show_help:
             place(grid, help_lines(attr), (1, 1))
@@ -679,7 +737,7 @@ def main(scr, spec, color, h12, anchor, simple=False, prefix=False, style="block
         else:
             lines = build(1, False)
         place(grid, lines, anchor)
-        if hint_on: hint(grid, anchor)
+        if hint_on: hint(grid, anchor, attr)
         scr.draw(grid)
 
 
@@ -693,7 +751,7 @@ def frame(now, spec, fixed, h12, simple, prefix, style, size, attr, mono=False, 
     lines = [] if only else [(r, attr, dim) for r in big(fmt_clock(now, h12, secs))]
     if spec is None:  # plain clock, no countdown
         if h12:  # AM/PM for the current time, right under the clock
-            lines.append((now.strftime("%p"), DIM))
+            lines.append((now.strftime("%p"), attr | TEXT | DIM))
         return lines
     target = next_target(spec, now, fixed)
     if spec[0] == "rel" and target <= now:
@@ -707,20 +765,20 @@ def frame(now, spec, fixed, h12, simple, prefix, style, size, attr, mono=False, 
         pass  # the until line goes under the countdown instead
     elif simple:  # just the two clocks, no labels
         if h12:
-            lines.append((now.strftime("%p"), DIM))
+            lines.append((now.strftime("%p"), attr | TEXT | DIM))
         lines.append(("", 0))
     else:
         label = f"{now.strftime('%p')} · {until}" if h12 else until  # AM/PM for now, then the target
-        lines += [("", 0), (label, DIM), ("", 0)]
+        lines += [("", 0), (label, attr | TEXT | DIM), ("", 0)]
     if not secs:  # whole minutes, rounded up, so 00:00 arrives exactly at the target
         hh, mm = divmod((left + 59) // 60, 60)
     left_s = (f"{hh}" if h12 else f"{hh:02d}") + f":{mm:02d}" + (f":{ss:02d}" if secs else "")
     cd = big("T-" + left_s if prefix else left_s)
     lines += [(r, attr | BOLD, dim) for r in cd]
     if only and not simple:
-        lines += [("", 0), (until, DIM)]
+        lines += [("", 0), (until, attr | TEXT | DIM)]
     if left == 0 and spec[0] == "rel" and not simple:
-        lines += [("", 0), ("time's up!", BOLD | BLINK)]
+        lines += [("", 0), ("time's up!", attr | TEXT | BOLD | BLINK)]
     return lines
 
 
@@ -732,8 +790,9 @@ def cli():
     while args:
         a = args.pop(0)
         if a == "-c":
-            if not args: print(__doc__); sys.exit(1)
-            color, picked = args.pop(0), True
+            color, picked = parse_color(args.pop(0)) if args else None, True
+            if color is None:
+                sys.exit("tclock: -c takes a color name (see -l), #rrggbb, #rgb or rgb(r, g, b)")
         elif a in ("-a", "--anchor"):
             if not args: print(__doc__); sys.exit(1)
             anchor = args.pop(0).lower()
@@ -750,9 +809,9 @@ def cli():
         elif a == "--mono": mono = True
         elif a in ("-b", "--blink"): blink = True
         elif a == "--bg":
-            bg = args.pop(0).lower() if args else ""
-            if bg not in COLORS:
-                sys.exit(f"tclock: --bg takes a color name (see -l)")
+            bg = parse_color(args.pop(0)) if args else None
+            if bg is None:
+                sys.exit("tclock: --bg takes a color name (see -l), #rrggbb, #rgb or rgb(r, g, b)")
         elif a in ("-o", "--countdown-only"): only = True
         elif a in ("-f", "--format"):
             fmt = args.pop(0).lower() if args else ""
@@ -762,7 +821,7 @@ def cli():
         elif a in ("--use-t", "-T"): prefix = True
         elif a in ("-12", "-t"): h12 = True
         elif a == "-24": h12 = False
-        elif a == "-r": color, picked = random.choice(RANDOM_POOL), "random"
+        elif a == "-r": color, picked = None, "random"  # picked in main, from the allowed colors
         elif a in ("-v", "--version"): print("tclock", VERSION); sys.exit()
         elif a == "-l": print(*COLORS); sys.exit()
         elif a in ("-h", "--help"): print(__doc__); sys.exit()
@@ -770,15 +829,13 @@ def cli():
     anchor = ANCHOR_ALIASES.get(anchor, anchor)
     if style not in STYLES:
         sys.exit(f"tclock: unknown style '{style}' (try: {' '.join(STYLES)})")
-    if color not in COLORS or anchor not in ANCHORS:
+    if anchor not in ANCHORS:
         print(__doc__); sys.exit(1)
     if only and not target:
         sys.exit("tclock: --countdown-only needs a TARGET to count down to")
-    if bg and color in COLORS:
-        good = readable(bg, 2.0)
-        if picked == "random":  # -r: a random color that shows on the background
-            color = random.choice([c for c in RANDOM_POOL if c in good] or good)
-        elif color == bg or (not picked and color not in readable(bg, 3.0)):
+    if bg and color is not None:
+        same = contrast(fg_rgb(color, bg), bg_rgb(bg)) < 1.1  # the background color, or near enough
+        if same or (not picked and color not in readable(bg, 3.0)):
             # the default (or the background itself) would be hard to read: use
             # the color that stands out most; an explicit -c is kept otherwise
             color = most_readable(bg)

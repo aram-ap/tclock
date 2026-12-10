@@ -110,9 +110,9 @@ tclock -l | --styles | -h | -v
 | `-24`      | 24-hour display (the default)                   |
 | `-f FORMAT`, `--format FORMAT` | `hh:mm:ss` (the default) or `hh:mm`, for the clock, the countdown and the `until` line. An `hh:mm` countdown rounds up to the minute, so it reaches `00:00` right at the target |
 | `-b`, `--blink` | blink the seconds colon once a second (in `hh:mm`, the only colon), on for the first half of each second |
-| `-c COLOR` | color name (default `cyan`)                     |
+| `-c COLOR` | digit color: a name (default `cyan`), `#rrggbb`, `#rgb` or `rgb(r, g, b)`. See [Colors](#colors) |
 | `-r`       | start with a random color (a later `-c` overrides it) |
-| `--bg COLOR` | fill the screen with a background color, from the same names as `-c`. See [Backgrounds](#backgrounds) |
+| `--bg COLOR` | fill the screen with a background color, in the same forms as `-c`. See [Backgrounds](#backgrounds) |
 | `-o`, `--countdown-only` | show only the countdown (and its `until` line), not the clock. Needs a target |
 | `-s STYLE` | digit style, see [Styles](#styles) (default `block`) |
 | `-z SIZE`, `--size SIZE` | digit size from 1 (the default) to 8; shrinks to fit the terminal |
@@ -282,9 +282,25 @@ purple lime teal aqua gold coral salmon sky mint lavender indigo brown gray
 black`.
 
 They use fixed 256-color palette entries, so your terminal theme can't remap
-them (ANSI "cyan" is often something else in custom themes). On terminals with
-fewer than 256 colors, tclock falls back to the basic ANSI colors. To add one,
-put a name and a 256-color index in the `X256` table at the top of the script.
+them (ANSI "cyan" is often something else in custom themes). To add one, put a
+name and a 256-color index in the `X256` table at the top of the script.
+
+`-c` and `--bg` also take any color as hex or RGB: `#ff8800`, `ff8800`, `#f80`,
+`rgb(255, 136, 0)` or `255,136,0`. tclock draws it in the closest form your
+terminal supports:
+
+- **24-bit color** (the terminal sets `COLORTERM=truecolor` or `24bit`, as
+  iTerm2, kitty, WezTerm, Alacritty and recent GNOME terminals do): exactly.
+- **256 colors** (Terminal.app, most others): the nearest palette entry.
+- **8 colors**: the nearest basic ANSI color.
+
+The rest of the interface (the `until` line, AM/PM, `? help`, the help screen,
+"time's up!") is drawn in the digit color too, the labels in a dimmer shade.
+
+`r` picks a random color from the named ones, black and white included. It
+never repeats the current color, and with a background set it only picks
+colors readable on it. `c` and `r` start from the named colors even when you
+gave a hex color.
 
 ### Backgrounds
 
@@ -294,19 +310,20 @@ picks every other color to stay readable against it:
 - If you don't give `-c` and the default cyan would be hard to see (under 3:1
   contrast), the digits use the color that stands out most. `--bg white` gets
   black digits, for example. A `-c` you give is kept, unless it is the
-  background color itself.
+  background color itself (or close enough to be unreadable, under 1.1:1).
 - `c` and `r` skip colors under 2:1 contrast with the background.
 - `C` and `R` change the background while tclock runs (`C` includes "none", the
   terminal's own). If the digits would be hard to read on the new background,
   they switch to the color that stands out most.
-- The `until` line, AM/PM and the `? help` reminder get a muted color that
-  still meets 4.5:1. The shadow and unlit dots fade the digit color toward the
-  background, but never below 1.6:1. Plain text gets black or white.
+- The `until` line, AM/PM and the `? help` reminder get a muted shade of the
+  digit color that still meets 4.5:1 (or the digits' own contrast, if that is
+  lower). The shadow and unlit dots fade the digit color toward the background,
+  but never below 1.6:1.
 - On a light background, `black` is true black. Without `--bg` it is a gray,
   so it shows on dark terminals.
 
-Backgrounds need a 256-color terminal for the contrast handling. With fewer
-colors, the basic ANSI background is used and dim text falls back to the
+The contrast handling needs a 256-color or 24-bit terminal. With 8 colors, the
+nearest basic ANSI background is used and dim text falls back to the
 terminal's dim attribute.
 
 ## Documentation
