@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
-"""tclock: tty-clock style clock with a countdown to a target time underneath.
+"""tclock: tty-clock style clock, with an optional countdown to a target time underneath.
 
-usage: tclock [-c COLOR] [-t] TARGET     e.g. tclock 11:30am | tclock 17:00 | tclock +90m
-  TARGET  HH:MM, HH:MM:SS, 11:30am/pm, or +90m / +1h30m / +45s (relative)
+usage: tclock [-c COLOR] [-t] [TARGET]     e.g. tclock 11:30am | tclock 17:00 | tclock +90m
+  TARGET  optional; without it, just the clock is shown.
+          HH:MM, HH:MM:SS, 11:30am/pm, or +90m / +1h30m / +45s (relative)
   -t      show current time in 12h format
   -c      color name (default cyan); run with -l to list them
   -l      list colors;  -v  version
@@ -91,7 +92,7 @@ def main(scr, spec, color, h12):
         curses.init_pair(i + 1, c, -1)
     scr.timeout(100)
     start = datetime.now()
-    fixed = start + spec[1] if spec[0] == "rel" else None
+    fixed = start + spec[1] if spec and spec[0] == "rel" else None
     last = None
     while True:
         k = scr.getch()
@@ -101,18 +102,22 @@ def main(scr, spec, color, h12):
         key = (now.second, k, ci, scr.getmaxyx())
         if key == last and k == -1: continue
         last = key
+        attr = curses.color_pair(ci + 1)
+        scr.erase()
+        h, w = scr.getmaxyx()
+        clock = now.strftime("%I:%M:%S" if h12 else "%H:%M:%S")
+        if spec is None:  # plain clock, no countdown
+            draw(scr, render(clock), max(0, (h - 5) // 2), attr)
+            scr.refresh()
+            continue
         target = next_target(spec, now, fixed)
         if spec[0] == "rel" and target <= now:
             target = now
         left = max(0, int((target - now).total_seconds() + 0.999)) if target > now else 0
         hh, rem = divmod(left, 3600)
         mm, ss = divmod(rem, 60)
-        attr = curses.color_pair(ci + 1)
-        scr.erase()
-        h, w = scr.getmaxyx()
         total = 5 + 2 + 1 + 5
         y = max(0, (h - total) // 2)
-        clock = now.strftime("%I:%M:%S" if h12 else "%H:%M:%S")
         draw(scr, render(clock), y, attr)
         center(scr, y + 6, f"until {target.strftime('%-I:%M:%S %p' if h12 else '%H:%M:%S')}", curses.A_DIM)
         draw(scr, render(f"{hh:02d}:{mm:02d}:{ss:02d}"), y + 8, attr | curses.A_BOLD)
@@ -121,7 +126,7 @@ def main(scr, spec, color, h12):
         scr.refresh()
 
 
-if __name__ == "__main__":
+def cli():
     args, color, h12, target = sys.argv[1:], "cyan", False, None
     while args:
         a = args.pop(0)
@@ -131,6 +136,10 @@ if __name__ == "__main__":
         elif a == "-l": print(*COLORS); sys.exit()
         elif a in ("-h", "--help"): print(__doc__); sys.exit()
         else: target = a
-    if not target or color not in COLORS:
+    if color not in COLORS:
         print(__doc__); sys.exit(1)
-    curses.wrapper(main, parse_target(target), color, h12)
+    curses.wrapper(main, parse_target(target) if target else None, color, h12)
+
+
+if __name__ == "__main__":
+    cli()

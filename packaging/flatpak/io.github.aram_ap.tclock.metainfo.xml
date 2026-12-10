@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<component type="console-application">
+  <id>io.github.aram_ap.tclock</id>
+  <name>tclock</name>
+  <summary>Terminal clock with a countdown to a target time</summary>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>MIT</project_license>
+  <url type="homepage">https://github.com/aram-ap/tclock</url>
+  <url type="bugtracker">https://github.com/aram-ap/tclock/issues</url>
+  <description>
+    <p>A tty-clock-style terminal clock. Shows the current time in big block digits and, underneath, a second set of digits counting down to a target time.</p>
+  </description>
+  <provides><binary>tclock</binary></provides>
+  <releases>
+    <release version="0.1.1" date="2026-12-10"/>
+  </releases>
+</component>

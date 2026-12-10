@@ -1,0 +1,33 @@
+[build-system]
+requires = ["setuptools>=64"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "tclock-cli"
+dynamic = ["version"]
+description = "tty-clock-style terminal clock with a countdown to a target time"
+readme = "README.md"
+license = "MIT"
+license-files = ["LICENSE"]
+requires-python = ">=3.8"
+authors = [{ name = "Aram Aprahamian" }]
+keywords = ["clock", "countdown", "timer", "terminal", "curses", "tty-clock"]
+classifiers = [
+  "Environment :: Console :: Curses",
+  "Operating System :: POSIX",
+  "Programming Language :: Python :: 3",
+  "Topic :: Utilities",
+]
+
+[project.urls]
+Homepage = "https://github.com/aram-ap/tclock"
+Issues = "https://github.com/aram-ap/tclock/issues"
+
+[project.scripts]
+tclock = "tclock:cli"
+
+[tool.setuptools]
+py-modules = ["tclock"]
+
+[tool.setuptools.dynamic]
+version = { attr = "tclock.VERSION" }

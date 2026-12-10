@@ -1,0 +1,16 @@
+app-id: io.github.aram_ap.tclock
+runtime: org.freedesktop.Platform
+runtime-version: '25.08'
+sdk: org.freedesktop.Sdk
+command: tclock
+finish-args: []   # no network, no filesystem access needed
+modules:
+  - name: tclock
+    buildsystem: simple
+    build-commands:
+      - make install PREFIX=/app
+      - install -Dm644 packaging/flatpak/io.github.aram_ap.tclock.desktop -t /app/share/applications
+      - install -Dm644 packaging/flatpak/io.github.aram_ap.tclock.metainfo.xml -t /app/share/metainfo
+    sources:
+      - type: dir
+        path: ../..

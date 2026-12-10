@@ -2,7 +2,7 @@ PREFIX ?= $(HOME)/.local
 
 install:
 	mkdir -p $(DESTDIR)$(PREFIX)/bin $(DESTDIR)$(PREFIX)/share/man/man1
-	install -m755 tclock $(DESTDIR)$(PREFIX)/bin/tclock
+	install -m755 tclock.py $(DESTDIR)$(PREFIX)/bin/tclock
 	install -m644 man/tclock.1 $(DESTDIR)$(PREFIX)/share/man/man1/tclock.1
 
 uninstall:
@@ -11,7 +11,7 @@ uninstall:
 .PHONY: install uninstall
 
 # Build a .deb into dist/ (needs dpkg-deb). Version is read from the script.
-VERSION := $(shell sed -n 's/^VERSION = "\(.*\)"/\1/p' tclock)
+VERSION := $(shell sed -n 's/^VERSION = "\(.*\)"/\1/p' tclock.py)
 deb:
 	rm -rf build/deb
 	$(MAKE) install DESTDIR=build/deb PREFIX=/usr

@@ -1,0 +1,7 @@
+[Desktop Entry]
+Type=Application
+Name=tclock
+Comment=Terminal clock with a countdown (25 minute timer)
+Exec=tclock +25m
+Terminal=true
+Categories=Utility;Clock;ConsoleOnly;

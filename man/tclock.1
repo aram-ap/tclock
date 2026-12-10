@@ -1,9 +1,9 @@
 .TH TCLOCK 1 "December 2026" "tclock" "User Commands"
 .SH NAME
-tclock \- terminal clock with a countdown to a target time
+tclock \- terminal clock with an optional countdown to a target time
 .SH SYNOPSIS
 .B tclock
-[\fB\-t\fR] [\fB\-c\fR \fICOLOR\fR] \fITARGET\fR
+[\fB\-t\fR] [\fB\-c\fR \fICOLOR\fR] [\fITARGET\fR]
 .br
 .B tclock
 \fB\-l\fR | \fB\-h\fR | \fB\-v\fR
@@ -11,8 +11,11 @@ tclock \- terminal clock with a countdown to a target time
 .B tclock
 displays the current time in large block digits, in the style of
 .BR tty\-clock (1) ,
-and underneath it a second set of digits counting down to
-.IR TARGET .
+and, if a
+.I TARGET
+is given, underneath it a second set of digits counting down to it. Without a
+.IR TARGET ,
+only the clock is shown.
 For example, at 8:30am,
 .B tclock 11:30am
 shows 08:30:00 above 03:00:00.
@@ -81,6 +84,7 @@ if the arguments are missing or invalid.
 .SH EXAMPLES
 .nf
 tclock 11:30am
+tclock
 tclock \-t \-c orange 17:00
 tclock +25m
 .fi

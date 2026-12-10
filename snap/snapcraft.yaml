@@ -1,0 +1,25 @@
+name: tclock
+base: core24
+version: "0.1.1"
+summary: Terminal clock with a countdown to a target time
+description: |
+  A tty-clock-style terminal clock. Shows the current time in big block digits
+  and, underneath, a second set of digits counting down to a target time,
+  e.g. `tclock 11:30am` or `tclock +25m`.
+license: MIT
+grade: stable
+confinement: strict
+
+apps:
+  tclock:
+    command: bin/tclock
+    environment:
+      TERMINFO_DIRS: $SNAP/lib/terminfo:$SNAP/usr/share/terminfo:/lib/terminfo:/usr/share/terminfo
+
+parts:
+  tclock:
+    plugin: python
+    source: .
+    stage-packages:
+      - libpython3.12-stdlib
+      - ncurses-base
