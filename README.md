@@ -91,8 +91,8 @@ This installs the script to `$PREFIX/bin` and the man page to
 ## Usage
 
 ```
-tclock [-12|-24] [-f FORMAT] [-b] [-c COLOR|-r] [-s STYLE] [-z SIZE] [-a ANCHOR]
-       [--simple] [--noinput] [--mono] [-T] [TARGET]
+tclock [-12|-24] [-f FORMAT] [-b] [-c COLOR|-r] [--bg COLOR] [-s STYLE] [-z SIZE]
+       [-a ANCHOR] [-o] [--simple] [--noinput] [--mono] [-T] [TARGET]
 tclock -l | --styles | -h | -v
 ```
 
@@ -112,6 +112,8 @@ tclock -l | --styles | -h | -v
 | `-b`, `--blink` | blink the seconds colon once a second (in `hh:mm`, the only colon), on for the first half of each second |
 | `-c COLOR` | color name (default `cyan`)                     |
 | `-r`       | start with a random color (a later `-c` overrides it) |
+| `--bg COLOR` | fill the screen with a background color, from the same names as `-c`. See [Backgrounds](#backgrounds) |
+| `-o`, `--countdown-only` | show only the countdown (and its `until` line), not the clock. Needs a target |
 | `-s STYLE` | digit style, see [Styles](#styles) (default `block`) |
 | `-z SIZE`, `--size SIZE` | digit size from 1 (the default) to 8; shrinks to fit the terminal |
 | `-a ANCHOR`| screen position, see below (default `c`)       |
@@ -141,6 +143,8 @@ tclock -s lcd 11:30am       # box-drawing seven-segment digits
 tclock -z 3 --simple        # big digits, shrunk if the terminal is too small
 tclock --noinput -a tr      # unattended clock in a pane: keys ignored, Ctrl-C quits
 tclock -f hh:mm -b -s lcd   # bedside-clock look: hours and minutes, blinking colon
+tclock -o +25m              # just the timer, no clock
+tclock --bg white -s dots   # dark digits on a white screen
 tclock +2d                  # two days, shown as 48:00:00
 tclock -r --simple -01:30:00  # random color, 1h30m timer
 ```
@@ -158,6 +162,10 @@ name or a long alias. While it runs, the number keys jump straight to a spot
 | `bl`      | 1   | bottom-left  | `bc`      | 2   | bottom       | `br`      | 3   | bottom-right |
 
 Long aliases also work, e.g. `-a top-left`, `-a bottom`, `-a center`.
+
+Top and bottom anchors reach the very top and bottom rows of the terminal. Left
+and right anchors keep one column of margin from the side. With a bottom anchor,
+the "? help" reminder shows in the top-left corner instead of the bottom-left.
 
 ### Behavior
 
@@ -277,6 +285,26 @@ They use fixed 256-color palette entries, so your terminal theme can't remap
 them (ANSI "cyan" is often something else in custom themes). On terminals with
 fewer than 256 colors, tclock falls back to the basic ANSI colors. To add one,
 put a name and a 256-color index in the `X256` table at the top of the script.
+
+### Backgrounds
+
+`--bg COLOR` fills the whole screen with one of the same colors. tclock then
+picks every other color to stay readable against it:
+
+- If you don't give `-c` and the default cyan would be hard to see (under 3:1
+  contrast), the digits use the color that stands out most. `--bg white` gets
+  black digits, for example. A `-c` you give is kept, unless it is the
+  background color itself.
+- `c` and `r` skip colors under 2:1 contrast with the background.
+- The `until` line, AM/PM and the `? help` reminder get a muted color that
+  still meets 4.5:1. The shadow and unlit dots fade the digit color toward the
+  background, but never below 1.6:1. Plain text gets black or white.
+- On a light background, `black` is true black. Without `--bg` it is a gray,
+  so it shows on dark terminals.
+
+Backgrounds need a 256-color terminal for the contrast handling. With fewer
+colors, the basic ANSI background is used and dim text falls back to the
+terminal's dim attribute.
 
 ## Documentation
 

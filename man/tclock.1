@@ -3,7 +3,7 @@
 tclock \- terminal clock with an optional countdown to a target time
 .SH SYNOPSIS
 .B tclock
-[\fB\-12\fR|\fB\-24\fR] [\fB\-f\fR \fIFORMAT\fR] [\fB\-b\fR] [\fB\-c\fR \fICOLOR\fR|\fB\-r\fR] [\fB\-s\fR \fISTYLE\fR] [\fB\-z\fR \fISIZE\fR] [\fB\-a\fR \fIANCHOR\fR] [\fB\-\-simple\fR] [\fB\-\-noinput\fR] [\fB\-\-mono\fR] [\fB\-T\fR] [\fITARGET\fR]
+[\fB\-12\fR|\fB\-24\fR] [\fB\-f\fR \fIFORMAT\fR] [\fB\-b\fR] [\fB\-c\fR \fICOLOR\fR|\fB\-r\fR] [\fB\-\-bg\fR \fICOLOR\fR] [\fB\-s\fR \fISTYLE\fR] [\fB\-z\fR \fISIZE\fR] [\fB\-a\fR \fIANCHOR\fR] [\fB\-o\fR] [\fB\-\-simple\fR] [\fB\-\-noinput\fR] [\fB\-\-mono\fR] [\fB\-T\fR] [\fITARGET\fR]
 .br
 .B tclock
 \fB\-l\fR | \fB\-\-styles\fR | \fB\-h\fR | \fB\-v\fR
@@ -140,6 +140,16 @@ Start with a random color instead of cyan. A later
 .B \-c
 overrides it.
 .TP
+.BI \-\-bg " COLOR"
+Fill the screen with a background color, from the same names as
+.BR \-c .
+See
+.BR BACKGROUNDS .
+.TP
+.BR \-o ", " \-\-countdown\-only
+Show only the countdown and its "until" line, without the clock. Needs a
+.IR TARGET .
+.TP
 .B \-l
 List the available color names and exit.
 .TP
@@ -156,7 +166,7 @@ None of these work with
 .BR \-\-noinput .
 .TP
 .B ?
-Show or hide a list of all the keys. For the first 5 seconds after startup a dim "? help" reminder is shown in the bottom-left corner.
+Show or hide a list of all the keys. For the first 5 seconds after startup a dim "? help" reminder is shown in the bottom-left corner (top-left when the display is anchored at the bottom).
 .TP
 .B q
 Quit (Esc also works).
@@ -207,7 +217,9 @@ bl  bottom-left   bc  bottom               br  bottom-right
 .PP
 The same grid is on the number keys while running (7 8 9 / 4 5 6 / 1 2 3),
 and the arrow keys move one step across it.
-The display keeps a one-cell margin from the terminal edge.
+Top and bottom anchors reach the top and bottom rows of the terminal; left
+and right anchors keep one column of margin from the side. With a bottom
+anchor, the "? help" reminder moves to the top-left corner.
 .SH STYLES
 .TP
 .B block
@@ -248,6 +260,26 @@ change them. On terminals with fewer than 256 colors, tclock falls back to the
 basic ANSI colors it has names for. Others become white.
 Names: cyan green yellow red magenta blue white orange pink purple lime teal
 aqua gold coral salmon sky mint lavender indigo brown gray black.
+.SH BACKGROUNDS
+With
+.BR \-\-bg ,
+tclock picks every other color to stay readable against the background. If
+.B \-c
+is not given and the default cyan would be hard to see (under 3:1 contrast),
+the digits use the color that stands out most. A color given with
+.B \-c
+is kept unless it is the background color itself. The
+.B c
+and
+.B r
+keys skip colors under 2:1 contrast. The "until" line, AM/PM and the "? help"
+reminder get a muted color of at least 4.5:1. The shadow and unlit dots fade the
+digit color toward the background, never below 1.6:1, and plain text is black
+or white. On a light background,
+.B black
+is true black instead of the gray used on dark terminals. This needs a
+256-color terminal; with fewer colors the basic ANSI background is used and dim
+text uses the terminal's dim attribute.
 .SH EXIT STATUS
 .B 0
 on success,
@@ -265,6 +297,8 @@ tclock \-s lcd 11:30am
 tclock \-z 3 \-\-simple
 tclock \-\-noinput \-a tr
 tclock \-f hh:mm \-b \-s lcd
+tclock \-o +25m
+tclock \-\-bg white \-s dots
 tclock +2d
 tclock \-\-simple \-01:30:00
 .fi
