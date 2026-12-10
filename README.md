@@ -126,7 +126,7 @@ tclock -l | --styles | -h | -v
 | `-h`       | show help                                       |
 | `-v`       | show version                                    |
 
-Keys while running: `?` shows all the keys (a "? help" reminder shows for the first 5 seconds), `q` (or Esc) quits, `c` cycles colors, `r` picks a random color, `t` toggles 12h/24h, `f` toggles `hh:mm:ss`/`hh:mm`, `b` toggles the blinking seconds colon, `s` and `S` step to the next and previous digit style, `+` and `-` make the digits bigger or smaller (`=` and `_` work too), `1`-`9` move the display (laid out like a numpad), and the arrow keys move it one step at a time.
+Keys while running: `?` shows all the keys (a "? help" reminder shows for the first 5 seconds), `q` (or Esc) quits, `c` cycles colors, `r` picks a random color, `C` steps through background colors (starting with none) and `R` picks a random one, `t` toggles 12h/24h, `f` toggles `hh:mm:ss`/`hh:mm`, `b` toggles the blinking seconds colon, `s` and `S` step to the next and previous digit style, `+` and `-` make the digits bigger or smaller (`=` and `_` work too), `1`-`9` move the display (laid out like a numpad), and the arrow keys move it one step at a time.
 
 ### Examples
 
@@ -296,6 +296,9 @@ picks every other color to stay readable against it:
   black digits, for example. A `-c` you give is kept, unless it is the
   background color itself.
 - `c` and `r` skip colors under 2:1 contrast with the background.
+- `C` and `R` change the background while tclock runs (`C` includes "none", the
+  terminal's own). If the digits would be hard to read on the new background,
+  they switch to the color that stands out most.
 - The `until` line, AM/PM and the `? help` reminder get a muted color that
   still meets 4.5:1. The shadow and unlit dots fade the digit color toward the
   background, but never below 1.6:1. Plain text gets black or white.

@@ -177,6 +177,13 @@ Cycle through the colors.
 .B r
 Switch to a random color (never the current one, and never black).
 .TP
+.B C
+Step to the next background color. The cycle starts with none (the
+terminal's own background).
+.TP
+.B R
+Switch to a random background color.
+.TP
 .B t
 Toggle between 12-hour and 24-hour display.
 .TP
@@ -272,7 +279,12 @@ is kept unless it is the background color itself. The
 .B c
 and
 .B r
-keys skip colors under 2:1 contrast. The "until" line, AM/PM and the "? help"
+keys skip colors under 2:1 contrast. The
+.B C
+and
+.B R
+keys change the background while running; if the digits would be hard to read
+on it, they switch to the color that stands out most. The "until" line, AM/PM and the "? help"
 reminder get a muted color of at least 4.5:1. The shadow and unlit dots fade the
 digit color toward the background, never below 1.6:1, and plain text is black
 or white. On a light background,

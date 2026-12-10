@@ -16,7 +16,8 @@ usage: tclock [-12|-24] [-f FORMAT] [-b] [-c COLOR|-r] [--bg COLOR] [-s STYLE] [
   -c      color name (default cyan); run with -l to list them
   -r      start with a random color (the r key picks another)
   --bg    background color for the whole screen, from the same names as -c
-          (default: the terminal's own); other colors adjust to stay readable
+          (default: the terminal's own); other colors adjust to stay readable;
+          the C and R keys step through backgrounds or pick a random one
   -s      digit style: block (default), small, hash, shadow, dots,
           led, braille, outline, double, seg, lcd;
           --styles lists them (s and S step through them)
@@ -32,7 +33,8 @@ usage: tclock [-12|-24] [-f FORMAT] [-b] [-c COLOR|-r] [--bg COLOR] [-s STYLE] [
           long form: --countdown-only)
   -T      draw the countdown as T-HH:MM:SS (long form: --use-t)
   -l      list colors;  -v  version
-Keys: ? show all keys, q quit, c cycle color, r random color, t toggle 12h/24h,
+Keys: ? show all keys, q quit, c cycle color, r random color,
+      C / R next / random background, t toggle 12h/24h,
       f toggle hh:mm:ss / hh:mm, b toggle the blinking seconds colon,
       s / S next / previous digit style, +/- bigger/smaller,
       1-9 move like a numpad (7 top-left, 5 center, 3 bottom-right),
@@ -341,6 +343,12 @@ def readable(bg, need):
     return [c for c in COLORS if c != bg and contrast(rgb256(fg256(c, bg)), b) >= need]
 
 
+def most_readable(bg):
+    """The color that stands out most against background bg."""
+    b = rgb256(BG256[bg])
+    return max((c for c in COLORS if c != bg), key=lambda c: contrast(rgb256(fg256(c, bg)), b))
+
+
 def text_on(bg):
     """White or black, whichever stands out more against palette index bg."""
     return 231 if contrast((255,) * 3, rgb256(bg)) >= contrast((0,) * 3, rgb256(bg)) else 16
@@ -566,6 +574,7 @@ HELP = [
     ("q / Esc", "quit"),
     ("c", "cycle color"),
     ("r", "random color"),
+    ("C / R", "next / random background"),
     ("t", "toggle 12h / 24h"),
     ("f", "toggle hh:mm:ss / hh:mm"),
     ("b", "toggle blinking seconds colon"),
@@ -631,6 +640,16 @@ def main(scr, spec, color, h12, anchor, simple=False, prefix=False, style="block
             if k == "r":
                 ci = COLORS.index(random.choice([c for c in RANDOM_POOL if c != COLORS[ci] and c in shown_colors]
                                                 or shown_colors))
+            if k in ("C", "R"):  # background: C steps through none + every color, R picks one
+                if k == "C":
+                    backs = [None] + COLORS
+                    bg = backs[(backs.index(bg) + 1) % len(backs)]
+                else:
+                    bg = random.choice([c for c in COLORS if c != bg])
+                scr.bg, scr.shape = bg, None  # every cell changes color: redraw it all
+                shown_colors = readable(bg, 2.0) if bg else COLORS
+                if COLORS[ci] not in shown_colors:  # the digits would fade into it
+                    ci = COLORS.index(most_readable(bg))
             if k == "t": h12 = not h12
             if k == "f": secs = not secs
             if k == "b": blink = not blink
@@ -762,8 +781,7 @@ def cli():
         elif color == bg or (not picked and color not in readable(bg, 3.0)):
             # the default (or the background itself) would be hard to read: use
             # the color that stands out most; an explicit -c is kept otherwise
-            b = rgb256(BG256[bg])
-            color = max((c for c in COLORS if c != bg), key=lambda c: contrast(rgb256(fg256(c, bg)), b))
+            color = most_readable(bg)
     spec = parse_target(target) if target else None
     if not (sys.stdin.isatty() and sys.stdout.isatty()):
         sys.exit("tclock: needs a terminal")
