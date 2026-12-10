@@ -11,7 +11,7 @@ TARGET  11:30am, 17:00, +90m, +1h30m, +2d, -01:30:00 (none: just the clock)
   -b, --blink         blink the seconds colon
   -c COLOR            digit color: a name (-l lists them), #rrggbb or rgb(r,g,b)
   -r                  random digit color
-  --bg COLOR          background color
+  --bg COLOR          background color, or clear (the terminal's own)
   --theme T           a color theme, some with a style and effects (--themes
                       lists them); other options override its settings
   --useterm           the terminal's own text color and background (over a
@@ -867,6 +867,7 @@ def text_on(b):
 
 HINT_SECONDS = 5  # the "? help" reminder disappears after this long
 COLORS = list(X256)
+CLEAR = ("clear", "none", "transparent")  # --bg words for no background color
 
 # --theme: a digit color and background from a popular color scheme, and for some
 # a style and effects too. Any option given on the command line wins over the
@@ -1238,7 +1239,7 @@ def settings(style, size, shown, color, bg, effect, h12, secs, blink, anchor,
     """What the keys have set right now, as (name, value) pairs for the help."""
     onoff = lambda b: "on" if b else "off"
     return [("theme", theme or "none"), ("style", style), ("size", f"{shown}" + (f" (of {size})" if shown < size else "")),
-            ("color", color_name(color)), ("background", color_name(bg) if bg else "terminal"),
+            ("color", color_name(color)), ("background", color_name(bg) if bg else "clear"),
             ("effect", effect), ("bg effect", bgfx), ("vivid", vivid), ("format", ("12h " if h12 else "24h ") + ("hh:mm:ss" if secs else "hh:mm")),
             ("blink", onoff(blink)), ("position", ANCHOR_NAMES[anchor]), ("align", align),
             ("clock", onoff(clock)), ("countdown", onoff(countdown) + (" (T-)" if countdown and prefix else ""))]
@@ -1254,7 +1255,7 @@ def command_line(target=None, h12=False, secs=True, blink=False, color="cyan", b
     opts = []
     add = lambda cond, *words: opts.extend(words) if cond else None
     d = dict(color="cyan", bg=None, style="block", effect="none", bgfx="none", vivid=VIVID)
-    if theme and (bg or useterm):  # without --useterm, a theme can't say "the terminal's background"
+    if theme:
         d = theme_look(theme)
         add(True, "--theme", theme)
     if useterm:
@@ -1264,7 +1265,7 @@ def command_line(target=None, h12=False, secs=True, blink=False, color="cyan", b
     add(not secs, "-f", "hh:mm")
     add(blink, "-b")
     add(color != d["color"], "-c", color_name(color))
-    add(bg != d["bg"], "--bg", color_name(bg) if bg else "")
+    add(bg != d["bg"], "--bg", color_name(bg) if bg else "clear")
     add(effect != d["effect"], "-e", effect)
     add(bgfx != d["bgfx"], "-B", bgfx)
     add(vivid != d["vivid"], "-V", str(vivid))
@@ -2060,7 +2061,7 @@ def completion_options():
         (["-f", "--format"], "hh:mm:ss or hh:mm", ["hh:mm:ss", "hh:mm", "hms", "hm"]),
         (["-b", "--blink"], "blink the seconds colon", None),
         (["-c"], "digit color", COLORS), (["-r"], "random digit color", None),
-        (["--bg"], "background color", COLORS),
+        (["--bg"], "background color", ["clear"] + COLORS),
         (["--theme"], "a color theme", list(THEMES)), (["--themes"], "list themes", None),
         (["--useterm"], "the terminal's own colors", None),
         (["-e", "--effect"], "color effect", EFFECTS), (["-B", "--bg-effect"], "background effect", BG_EFFECTS),
@@ -2190,9 +2191,13 @@ def cli():
         elif a in ("-b", "--blink"): blink = True
         elif a == "--bg":
             had = bool(args)
-            bg = parse_color(args.pop(0)) if args else None
-            if bg is None:
-                sys.exit(color_error("--bg", had))
+            v = args.pop(0) if args else ""
+            if v.strip().lower() in CLEAR:  # the terminal's own background (also over a theme's)
+                bg = None
+            else:
+                bg = parse_color(v) if v else None
+                if bg is None:
+                    sys.exit(color_error("--bg", had) + "\n  or clear, for the terminal's own background")
         elif a in ("-o", "--countdown-only"): only = True
         elif a in ("--print", "--watch"): output = a
         elif a in ("-e", "--effect"):

@@ -147,7 +147,8 @@ tclock --theme nord --useterm         # nord's style and effects in your termina
 ```
 
 Anything given on the command line wins over the theme: `-c`, `--bg`, `-s`,
-`-e`, `-B`, `-V` and `-r` each replace that part of it. `--useterm` keeps your
+`-e`, `-B`, `-V` and `-r` each replace that part of it; `--bg clear` keeps your
+terminal's own background (handy when it's transparent). `--useterm` keeps your
 terminal's own text color and background instead of the theme's. Themes never
 set the size, the 12/24-hour or hh:mm format, the position or alignment, `-T`,
 or whether the clock and countdown show.

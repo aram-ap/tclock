@@ -179,7 +179,7 @@ tclock -l | --styles | -h | -v
 | `-b`, `--blink` | blink the seconds colon once a second (in `hh:mm`, the only colon), on for the first half of each second |
 | `-c COLOR` | digit color: a name (default `cyan`), `#rrggbb`, `#rgb` or `rgb(r, g, b)`. See [Colors](#colors) |
 | `-r`       | start with a random color (a later `-c` overrides it) |
-| `--bg COLOR` | fill the screen with a background color, in the same forms as `-c`. See [Backgrounds](#backgrounds) |
+| `--bg COLOR` | fill the screen with a background color, in the same forms as `-c`, or `clear` (also `none` or `transparent`) for none: the terminal's own background shows through, also in place of a theme's. See [Backgrounds](#backgrounds) |
 | `--theme NAME` | a color theme: the colors of a popular color scheme, and for some a digit style and effects. Any of `-c`, `-r`, `--bg`, `-s`, `-e`, `-B` and `-V` given too replaces that part of it. See [Themes](#themes) |
 | `--useterm` | use the terminal's own text color and background, also over a theme's (its style and effects stay). `-c` and `--bg` still apply |
 | `-e EFFECT`, `--effect EFFECT` | color effect: `none` (the default), `gradient` or `rainbow`. See [Effects](#effects) |
@@ -587,8 +587,9 @@ tclock --theme kanagawa --useterm   # kanagawa's effects in your terminal's colo
 ```
 
 Anything on the command line wins over the theme (`-c`, `-r`, `--bg`, `-s`,
-`-e`, `-B`, `-V`). `--useterm` keeps the terminal's own text color and
-background in place of the theme's. Themes never change the size, the format,
+`-e`, `-B`, `-V`). `--bg clear` keeps the theme's colors and effects on your
+terminal's own background (handy with a transparent terminal), and `--useterm`
+keeps the terminal's own text color and background in place of the theme's. Themes never change the size, the format,
 the position or alignment, `-T`, or what's shown. The `y` key and the command
 in the `?` help name the theme, and then only what differs from it.
 
