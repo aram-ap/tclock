@@ -119,9 +119,28 @@ removes them all. You can also run it in place with `./tclock ...`.
 ### Tab completion
 
 tclock completes its options in bash, zsh and fish, and the values after them:
-themes, styles, colors, effects, positions and so on. Homebrew, the AUR
-package, the `.deb` and `make install` set it up for you (bash needs the
-`bash-completion` package, which most systems have).
+themes, styles, colors, effects, positions and so on. The AUR package, the
+`.deb` and `make install` set it up for you (bash needs the `bash-completion`
+package, which most systems have).
+
+Homebrew installs the completion files too, but your shell has to be told to
+look in Homebrew's folders, once for everything you install with it. See
+[Homebrew's shell completion guide](https://docs.brew.sh/Shell-Completion);
+in short, for zsh put this in `~/.zshrc` before `compinit` runs (before
+oh-my-zsh or a similar framework is loaded):
+
+```sh
+FPATH="$(brew --prefix)/share/zsh/site-functions:$FPATH"
+```
+
+and for fish, in `~/.config/fish/config.fish`:
+
+```fish
+set -a fish_complete_path (brew --prefix)/share/fish/vendor_completions.d
+```
+
+Homebrew's fish loads them already. For bash, Homebrew's `bash-completion@2`
+loads them.
 
 With pip, pipx, Snap or Flatpak, add one line to your shell's config instead:
 
