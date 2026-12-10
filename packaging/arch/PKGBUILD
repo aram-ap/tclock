@@ -1,6 +1,6 @@
 # Maintainer: Aram Aprahamian
 pkgname=tclock
-pkgver=0.9.4
+pkgver=0.10.0
 pkgrel=1
 pkgdesc="tty-clock-style terminal clock with a countdown to a target time"
 arch=('any')
