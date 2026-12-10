@@ -45,16 +45,14 @@ To build it yourself: `make deb` (needs `dpkg-deb`), then install `dist/tclock_*
 
 ### pipx / pip (any distro)
 
-> **Work in progress:** not yet published to PyPI. Install from GitHub meanwhile.
-
 ```sh
-pipx install tclock-cli                                # once published
-pipx install git+https://github.com/aram-ap/tclock.git   # works today
+pipx install tclock-cli
 ```
 
 The command is still `tclock`. The PyPI name is `tclock-cli` because `tclock`
 is taken by an unrelated project. pipx doesn't install the man page, so use
-`tclock -h`.
+`tclock -h`. To get the development version instead:
+`pipx install git+https://github.com/aram-ap/tclock.git`.
 
 ### Snap
 
