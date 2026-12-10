@@ -9,24 +9,24 @@ it. Run it with no arguments for just the clock.
 
 ## A look
 
-![tclock's background effects running: gradient, flow, rainbow, matrix, tubes, stars, fire and dvd](docs/backgrounds.gif)
-
-Eight animated backgrounds, from gradients to falling code and fire
-(`-B`, see [Background effects](#background-effects)).
-
 ![tclock's 27 digit styles, each showing 12:34](docs/styles.svg)
 
 27 digit styles, from block and braille to split-flap cards, a word clock
 and FIGlet fonts (`-s`, see [Styles](#styles)).
 
-![tclock's color effects running: gradient and rainbow on the block, 3d and smooth styles](docs/effects.gif)
-
-Color effects on the digits (`-e`, see [Effects](#effects)).
-
 ![Six tclock examples: cyan outline digits on a dark terminal, white dots on red, orange shadow digits on navy, black double-line digits on white, yellow lcd digits on purple, and a lavender braille countdown on indigo](docs/colors.svg)
 
 Any color for the digits and the background, kept readable together
 (`-c` and `--bg`, see [Colors](#colors)).
+
+![tclock's background effects running: gradient, flow, rainbow, matrix, tubes, stars, fire and dvd](docs/backgrounds.gif)
+
+Eight animated backgrounds, from gradients to falling code and fire
+(`-B`, see [Background effects](#background-effects)).
+
+![tclock's color effects running: gradient and rainbow on the block, 3d and smooth styles](docs/effects.gif)
+
+Color effects on the digits (`-e`, see [Effects](#effects)).
 
 ## Install
 
