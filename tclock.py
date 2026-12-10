@@ -1,14 +1,17 @@
 #!/usr/bin/env python3
 """tclock: tty-clock style clock, with an optional countdown to a target time underneath.
 
-usage: tclock [-12|-24] [-c COLOR] [TARGET]     e.g. tclock 11:30am | tclock 17:00 | tclock +90m
+usage: tclock [-12|-24] [-c COLOR] [-a ANCHOR] [TARGET]     e.g. tclock 11:30am | tclock 17:00 | tclock +90m
   TARGET  optional; without it, just the clock is shown.
           HH:MM, HH:MM:SS, 11:30am/pm, or +90m / +1h30m / +45s (relative)
   -12     12-hour display (AM/PM);  -t is an alias
   -24     24-hour display (default)
   -c      color name (default cyan); run with -l to list them
+  -a      position: tl tc tr / ml c mr / bl bc br (default c = centered);
+          also top-left, top, right, bottom-right, center, etc.
   -l      list colors;  -v  version
-Keys: q quit, c cycle color, t toggle 12h/24h.
+Keys: q quit, c cycle color, t toggle 12h/24h,
+      1-9 move like a numpad (7 top-left, 5 center, 3 bottom-right).
 """
 import curses, re, sys, time
 from datetime import datetime, timedelta
@@ -34,6 +37,23 @@ X256 = dict(  # 256-color cube indices; ignore the terminal theme's ANSI palette
     brown=130, gray=245, black=240,
 )
 VERSION = "0.1.1"
+# anchor = (row, col) on a 3x3 grid; 0=top/left, 1=middle, 2=bottom/right
+ANCHORS = {
+    "tl": (0, 0), "tc": (0, 1), "tr": (0, 2),
+    "ml": (1, 0), "c": (1, 1), "mr": (1, 2),
+    "bl": (2, 0), "bc": (2, 1), "br": (2, 2),
+}
+ANCHOR_ALIASES = {
+    "top-left": "tl", "top": "tc", "top-center": "tc", "top-right": "tr",
+    "left": "ml", "middle-left": "ml", "center": "c", "middle": "c",
+    "right": "mr", "middle-right": "mr",
+    "bottom-left": "bl", "bottom": "bc", "bottom-center": "bc", "bottom-right": "br",
+}
+NUMPAD = {  # keys 1-9 pick an anchor, laid out like a numeric keypad
+    "7": (0, 0), "8": (0, 1), "9": (0, 2),
+    "4": (1, 0), "5": (1, 1), "6": (1, 2),
+    "1": (2, 0), "2": (2, 1), "3": (2, 2),
+}
 XSCALE = 2  # columns per glyph pixel; terminal cells are tall, so widen
 COLORS = list(X256)
 
@@ -67,24 +87,28 @@ def render(s):
         g = DIGITS.get(ch, DIGITS[" "])
         for i in range(5):
             rows[i] += "".join(c * XSCALE for c in g[i]) + "  "
-    return rows
+    return [r[:-2] for r in rows]
 
 
-def draw(scr, rows, y, attr):
+def place(scr, lines, anchor):
+    """Draw (text, attr) lines as one block at a 3x3 grid anchor (row, col)."""
     h, w = scr.getmaxyx()
-    for i, r in enumerate(rows):
-        x = (w - len(r)) // 2
-        if 0 <= y + i < h and x >= 0:
-            scr.addstr(y + i, x, r, attr)
+    bw = max(len(t) for t, _ in lines)
+    bh = len(lines)
+    ay, ax = anchor
+    m = 1  # margin from the terminal edge
+    x = max(0, (m, (w - bw) // 2, w - bw - m)[ax])
+    y = max(0, (m if h > bh else 0, (h - bh) // 2, h - bh - m)[ay])
+    for i, (t, attr) in enumerate(lines):
+        if y + i >= h: break
+        pad = (bw - len(t)) // 2  # center each line within the block
+        try:
+            scr.addstr(y + i, x + pad, t[: max(0, w - x - pad)], attr)
+        except curses.error:  # writing the bottom-right cell raises; harmless
+            pass
 
 
-def center(scr, y, text, attr=0):
-    h, w = scr.getmaxyx()
-    if 0 <= y < h:
-        scr.addstr(y, max(0, (w - len(text)) // 2), text[: w - 1], attr)
-
-
-def main(scr, spec, color, h12):
+def main(scr, spec, color, h12, anchor):
     curses.curs_set(0)
     curses.use_default_colors()
     ci = COLORS.index(color)
@@ -100,19 +124,19 @@ def main(scr, spec, color, h12):
         if k in (ord("q"), 27): return
         if k == ord("c"): ci = (ci + 1) % len(COLORS)
         if k == ord("t"): h12 = not h12
+        if 0 <= k < 256 and chr(k) in NUMPAD: anchor = NUMPAD[chr(k)]
         now = datetime.now()
-        key = (now.second, k, ci, h12, scr.getmaxyx())
+        key = (now.second, k, ci, h12, anchor, scr.getmaxyx())
         if key == last and k == -1: continue
         last = key
         attr = curses.color_pair(ci + 1)
         scr.erase()
-        h, w = scr.getmaxyx()
         clock = now.strftime("%I:%M:%S" if h12 else "%H:%M:%S")
+        lines = [(r, attr) for r in render(clock)]
         if spec is None:  # plain clock, no countdown
-            y = max(0, (h - 6 if h12 else h - 5) // 2)
-            draw(scr, render(clock), y, attr)
             if h12:
-                center(scr, y + 6, now.strftime("%p"), curses.A_DIM)
+                lines += [("", 0), (now.strftime("%p"), curses.A_DIM)]
+            place(scr, lines, anchor)
             scr.refresh()
             continue
         target = next_target(spec, now, fixed)
@@ -121,33 +145,35 @@ def main(scr, spec, color, h12):
         left = max(0, int((target - now).total_seconds() + 0.999)) if target > now else 0
         hh, rem = divmod(left, 3600)
         mm, ss = divmod(rem, 60)
-        total = 5 + 2 + 1 + 5
-        y = max(0, (h - total) // 2)
-        draw(scr, render(clock), y, attr)
         until = f"until {target.strftime('%-I:%M:%S %p' if h12 else '%H:%M:%S')}"
-        center(scr, y + 6, f"{now.strftime('%p')} · {until}" if h12 else until, curses.A_DIM)
-        draw(scr, render(f"{hh:02d}:{mm:02d}:{ss:02d}"), y + 8, attr | curses.A_BOLD)
+        lines += [("", 0), (f"{now.strftime('%p')} · {until}" if h12 else until, curses.A_DIM), ("", 0)]
+        lines += [(r, attr | curses.A_BOLD) for r in render(f"{hh:02d}:{mm:02d}:{ss:02d}")]
         if left == 0 and spec[0] == "rel":
-            center(scr, y + 14, "time's up!", curses.A_BOLD | curses.A_BLINK)
+            lines += [("", 0), ("time's up!", curses.A_BOLD | curses.A_BLINK)]
+        place(scr, lines, anchor)
         scr.refresh()
 
 
 def cli():
-    args, color, h12, target = sys.argv[1:], "cyan", False, None
+    args, color, h12, target, anchor = sys.argv[1:], "cyan", False, None, "c"
     while args:
         a = args.pop(0)
         if a == "-c":
             if not args: print(__doc__); sys.exit(1)
             color = args.pop(0)
+        elif a in ("-a", "--anchor"):
+            if not args: print(__doc__); sys.exit(1)
+            anchor = args.pop(0).lower()
         elif a in ("-12", "-t"): h12 = True
         elif a == "-24": h12 = False
         elif a in ("-v", "--version"): print("tclock", VERSION); sys.exit()
         elif a == "-l": print(*COLORS); sys.exit()
         elif a in ("-h", "--help"): print(__doc__); sys.exit()
         else: target = a
-    if color not in COLORS:
+    anchor = ANCHOR_ALIASES.get(anchor, anchor)
+    if color not in COLORS or anchor not in ANCHORS:
         print(__doc__); sys.exit(1)
-    curses.wrapper(main, parse_target(target) if target else None, color, h12)
+    curses.wrapper(main, parse_target(target) if target else None, color, h12, ANCHORS[anchor])
 
 
 if __name__ == "__main__":

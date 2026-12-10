@@ -3,7 +3,7 @@
 tclock \- terminal clock with an optional countdown to a target time
 .SH SYNOPSIS
 .B tclock
-[\fB\-12\fR|\fB\-24\fR] [\fB\-c\fR \fICOLOR\fR] [\fITARGET\fR]
+[\fB\-12\fR|\fB\-24\fR] [\fB\-c\fR \fICOLOR\fR] [\fB\-a\fR \fIANCHOR\fR] [\fITARGET\fR]
 .br
 .B tclock
 \fB\-l\fR | \fB\-h\fR | \fB\-v\fR
@@ -58,6 +58,12 @@ Set the display color. The default is
 See
 .BR \-l .
 .TP
+.BI \-a ", " \-\-anchor " ANCHOR"
+Position the display on a 3x3 grid. The default is
+.B c
+(centered). See
+.BR ANCHORS .
+.TP
 .B \-l
 List the available color names and exit.
 .TP
@@ -76,6 +82,22 @@ Cycle through the colors.
 .TP
 .B t
 Toggle between 12-hour and 24-hour display.
+.TP
+.B 1\-9
+Move the display to one of the nine anchors, laid out like a numeric keypad:
+7 is top-left, 5 is center and 3 is bottom-right.
+.SH ANCHORS
+The display can sit at any of nine points on the terminal. Each has a short
+name and long aliases:
+.PP
+.nf
+tl  top-left      tc  top, top-center      tr  top-right
+ml  left          c   center (default)     mr  right
+bl  bottom-left   bc  bottom               br  bottom-right
+.fi
+.PP
+The same grid is on the number keys while running (7 8 9 / 4 5 6 / 1 2 3).
+The display keeps a one-cell margin from the terminal edge.
 .SH COLORS
 Colors are fixed 256-color palette entries, so the terminal theme does not
 change them. On terminals with fewer than 256 colors, tclock falls back to the
@@ -91,7 +113,7 @@ if the arguments are missing or invalid.
 .nf
 tclock 11:30am
 tclock
-tclock \-12 \-c orange 17:00
+tclock \-a br \-12 \-c orange 17:00
 tclock +25m
 .fi
 .SH SEE ALSO

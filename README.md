@@ -107,7 +107,7 @@ This installs the script to `$PREFIX/bin` and the man page to
 ## Usage
 
 ```
-tclock [-12|-24] [-c COLOR] [TARGET]
+tclock [-12|-24] [-c COLOR] [-a ANCHOR] [TARGET]
 tclock -l | -h | -v
 ```
 
@@ -122,27 +122,43 @@ tclock -l | -h | -v
 | `-12`      | 12-hour display with AM/PM (`-t` is an alias)   |
 | `-24`      | 24-hour display (the default)                   |
 | `-c COLOR` | color name (default `cyan`)                     |
+| `-a ANCHOR`| screen position, see below (default `c`)       |
 | `-l`       | list color names and exit                       |
 | `-h`       | show help                                       |
 | `-v`       | show version                                    |
 
-Keys while running: `q` (or Esc) quits, `c` cycles colors, `t` toggles 12h/24h.
+Keys while running: `q` (or Esc) quits, `c` cycles colors, `t` toggles 12h/24h, and `1`-`9` move the display (laid out like a numpad).
 
 ### Examples
 
 ```sh
 tclock                      # just the clock, no countdown
 tclock 11:30am              # at 8:30am the countdown reads 03:00:00
+tclock -a br                # clock in the bottom-right corner
 tclock -12 -c orange 17:00  # 12-hour clock, orange, count down to 5pm
 tclock +25m                 # pomodoro-style timer
 ```
+
+### Anchors
+
+The display can sit at any of nine points on the screen. `-a` takes the short
+name or a long alias, and the number keys move it while it runs (laid out like
+a numeric keypad):
+
+| `-a` name | key | position     | `-a` name | key | position     | `-a` name | key | position     |
+| --------- | --- | ------------ | --------- | --- | ------------ | --------- | --- | ------------ |
+| `tl`      | 7   | top-left     | `tc`      | 8   | top          | `tr`      | 9   | top-right    |
+| `ml`      | 4   | left         | `c`       | 5   | **center**   | `mr`      | 6   | right        |
+| `bl`      | 1   | bottom-left  | `bc`      | 2   | bottom       | `br`      | 3   | bottom-right |
+
+Long aliases also work, e.g. `-a top-left`, `-a bottom`, `-a center`.
 
 ### Behavior
 
 - If an absolute target has already passed today, the countdown aims for the
   same time tomorrow.
 - A relative target (`+25m`) stops at `00:00:00` and shows "time's up!".
-- The display is centered and redraws on resize.
+- The display is centered by default and redraws on resize.
 
 ## Colors
 
