@@ -187,6 +187,8 @@ def caption(text, x, y, color=(154, 165, 177)):
 
 def styles_svg():
     """Every style showing 12:34, two columns, name under each."""
+    import random
+    random.seed("styles")  # scramble's characters: the same picture every time
     names, cols, gap = T.STYLES, 3, 3
     lines_for = lambda n: ([r for line in T.word_time(datetime(2026, 1, 1, 12, 34)) for r in T.render(line, n, 1, True)]
                            if n == "words" else [T.scramble(r) for r in T.render("12:34", n)])

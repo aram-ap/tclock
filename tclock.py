@@ -15,6 +15,7 @@ TARGET  11:30am, 17:00, +90m, +1h30m, +2d, -01:30:00 (none: just the clock)
   -e, --effect E      color effect: gradient, rainbow
   -B, --bg-effect E   background effect: gradient, flow, rainbow, matrix,
                       tubes, stars, fire, dvd
+  -V, --vivid N       how much color the effects use, 0-100 (default 50)
   -s, --style S       digit style (--styles lists them)
   -z, --size N        size, 1-8
   -a, --anchor A      position: tl tc tr ml c mr bl bc br (default c)
@@ -594,6 +595,7 @@ FIXED = set(FIGLET) | {"text"}  # styles drawn at one size only
 MAX_SIZE = 8
 EFFECTS = ["none", "gradient", "rainbow"]
 BG_EFFECTS = ["none", "gradient", "flow", "rainbow", "matrix", "tubes", "stars", "fire", "dvd"]
+VIVID = 50  # -V / { }: how much color the effects use, 0-100
 
 
 @functools.lru_cache(maxsize=None)
@@ -1135,6 +1137,7 @@ HELP = [
     ("s / S", "next / previous digit style"),
     ("e", "color effect: none / gradient / rainbow"),
     ("B", "next background effect"),
+    ("{ / }", "less / more vivid effects"),
     ("+ / -", "bigger / smaller"),
     ("1-9", "move, like a numpad:"),
     ("", "7 8 9 = top    left / center / right"),
@@ -1155,12 +1158,12 @@ def color_name(c):
 
 
 def settings(style, size, shown, color, bg, effect, h12, secs, blink, anchor,
-             clock=True, countdown=False, prefix=False, bgfx="none", align="center"):
+             clock=True, countdown=False, prefix=False, bgfx="none", align="center", vivid=VIVID):
     """What the keys have set right now, as (name, value) pairs for the help."""
     onoff = lambda b: "on" if b else "off"
     return [("style", style), ("size", f"{shown}" + (f" (of {size})" if shown < size else "")),
             ("color", color_name(color)), ("background", color_name(bg) if bg else "terminal"),
-            ("effect", effect), ("bg effect", bgfx), ("format", ("12h " if h12 else "24h ") + ("hh:mm:ss" if secs else "hh:mm")),
+            ("effect", effect), ("bg effect", bgfx), ("vivid", vivid), ("format", ("12h " if h12 else "24h ") + ("hh:mm:ss" if secs else "hh:mm")),
             ("blink", onoff(blink)), ("position", ANCHOR_NAMES[anchor]), ("align", align),
             ("clock", onoff(clock)), ("countdown", onoff(countdown) + (" (T-)" if countdown and prefix else ""))]
 
@@ -1192,7 +1195,7 @@ def hint(grid, anchor, attr):
         row[j] = (ch, attr | TEXT | DIM)
 
 
-def effect_colors(grid, effect, bg, t):
+def effect_colors(grid, effect, bg, t, vivid=VIVID):
     """Recolor the digits in grid (cells with a color that aren't interface
     text) for an effect. gradient: each block of digit rows fades from the digit
     color at the top toward the background at the bottom (to 3:1 contrast at
@@ -1218,35 +1221,50 @@ def effect_colors(grid, effect, bg, t):
     elif effect == "rainbow":
         for x in range(len(grid[0])):
             hue = round((t / 8 + x / 60) % 1 * 90) / 90  # 90 hues, so the color caches stay small
-            c = rainbow(hue, bg or (0, 0, 0))  # no background: assume a dark terminal
+            c = rainbow(hue, bg or (0, 0, 0), vivid)  # no background: assume a dark terminal
             for row in grid:
                 ch, a = row[x]
                 if is_digit(a):
                     row[x] = (ch, (a & ~FG_BITS) | fg_attr(c))
 
 
-@functools.lru_cache(maxsize=None)
-def rainbow_lightness(bg):
-    """The one OKLCH lightness at which every rainbow hue has 3:1 contrast with
-    background bg: as light as needed on a dark background, as dark as needed on
-    a light one. One lightness for all hues keeps them evenly bright; checking
-    each hue alone let yellow stay bright on gray while the rest went dark."""
-    dark_bg = text_on(bg) != (0, 0, 0)
-    steps = [i / 100 for i in range(60, 101)] if dark_bg else [i / 100 for i in range(75, -1, -1)]
-    for L in steps:
-        if all(contrast(oklch(L, RAINBOW_CHROMA, h / 90), bg) >= 3 for h in range(90)):
-            return L
-    return steps[-1]
+def contrast_floor(vivid):
+    """The contrast the effects keep the digits at: 3:1 up to vivid 50, then
+    less, down to 2:1 at 100, trading readability for color."""
+    return 3.0 if vivid <= 50 else 3.0 - (vivid - 50) / 50
 
 
-RAINBOW_CHROMA = 0.16
+def _chroma(c):
+    _, a, b = oklab(c)
+    return (a * a + b * b) ** 0.5
 
 
 @functools.lru_cache(maxsize=None)
-def rainbow(hue, bg):
-    """A vivid color of this hue (in turns), at the lightness that gives every
-    hue 3:1 contrast with the background bg."""
-    return oklch(rainbow_lightness(bg), RAINBOW_CHROMA, hue)
+def rainbow_style(bg, vivid=VIVID):
+    """(lightness, chroma) in OKLCH for every hue of the digit rainbow on
+    background bg: one lightness for all hues, so none stands out, at which
+    every hue keeps contrast_floor(vivid) with bg.
+
+    On a dark background the colors go light, and at least as light as a vivid
+    rainbow wants (not just as light as the floor needs, which looked dim). On
+    lighter backgrounds both a lighter and a darker lightness are tried, and the
+    one whose colors keep more chroma wins."""
+    need, C = contrast_floor(vivid), 0.12 + 0.08 * vivid / 100
+    ok = lambda L: all(contrast(oklch(L, C, h / 90), bg) >= need for h in range(90))
+    light = next((L / 100 for L in range(45, 101) if ok(L / 100)), None)
+    dark = next((L / 100 for L in range(80, -1, -1) if ok(L / 100)), None)
+    if text_on(bg) != (0, 0, 0):  # a dark background
+        return max(light if light is not None else 1.0, 0.70 + 0.08 * vivid / 100), C
+    vividness = lambda L: sum(_chroma(oklch(L, C, h / 90)) for h in range(0, 90, 6))
+    best = max((L for L in (light, dark) if L is not None), key=vividness, default=0.0)
+    return best, C
+
+
+@functools.lru_cache(maxsize=None)
+def rainbow(hue, bg, vivid=VIVID):
+    """A vivid color of this hue (in turns) for the digit rainbow on background bg."""
+    L, C = rainbow_style(bg, vivid)
+    return oklch(L, C, hue)
 
 
 MATRIX_CHARS = "ｦｱｲｳｴｵｶｷｸｹｺｻｼｽｾｿﾀﾁﾂﾃﾄﾅﾆﾇﾈﾉﾊﾋﾌﾍﾎﾏﾐﾑﾒﾓﾔﾕﾖﾗﾘﾙﾚﾛﾜﾝ0123456789:=*+<>"
@@ -1268,7 +1286,7 @@ def fire_color(level, base):
 
 
 @functools.lru_cache(maxsize=64)
-def backdrop_palette(kind, fg, base, n=48):
+def backdrop_palette(kind, fg, base, vivid=VIVID, n=48):
     """The shades of a gradient, flow or rainbow background (n steps, so
     neighboring cells share colors and the output stays small), for digits in
     fg on the plain background base.
@@ -1279,13 +1297,16 @@ def backdrop_palette(kind, fg, base, n=48):
     of it would ease every shade into base, and the effect would vanish). Easing each shade on its own would cut hard edges between shades
     that needed it and shades that didn't; easing only the cells behind
     characters would leave patches around them."""
-    if kind == "rainbow":  # every hue at one lightness, so no band stands out
-        dark = luminance(base) < 0.18
-        colors = [mix_ok(base, oklch(0.62 if dark else 0.8, 0.14, i / n), 0.45) for i in range(n)]
+    s = vivid / 100
+    if kind == "rainbow":
+        # every hue at one lightness (so no band stands out), near the
+        # background's own, but lifted off black and kept off white so it shows
+        L = min(max(oklab(base)[0], 0.28 + 0.17 * s), 0.92 - 0.1 * s)
+        colors = [oklch(L, 0.04 + 0.12 * s, i / n) for i in range(n)]
     else:
-        a, b = mix_ok(base, fg, 0.4), mix_ok(base, hue_of(fg, 0.15), 0.35)
+        a, b = mix_ok(base, fg, 0.2 + 0.4 * s), mix_ok(base, hue_of(fg, 0.15), 0.18 + 0.34 * s)
         colors = [mix_ok(a, b, i / (n - 1)) for i in range(n)]
-    need = min(3.0, 0.85 * contrast(fg, base)) - 0.005
+    need = min(contrast_floor(vivid), 0.85 * contrast(fg, base)) - 0.005
     for i in range(21):
         eased = [mix_ok(c, base, i / 20) for c in colors]
         if all(contrast(fg, c) >= need for c in eased):
@@ -1434,7 +1455,7 @@ class Backdrop:
                 r = bits(2)
                 row[min(w - 1, max(0, x - r + 1))] = max(0, src[x] - (r & 1) * decay)
 
-    def paint(self, grid, rect, t, fg, base):
+    def paint(self, grid, rect, t, fg, base, vivid=VIVID):
         """Draw the effect into grid around (or behind) the clock at rect."""
         k, h, w = self.kind, len(grid), len(grid[0])
         def put(y, x, c):  # a background color for this cell
@@ -1444,7 +1465,7 @@ class Backdrop:
             if 0 <= y < h and 0 <= x < w and grid[y][x][0] == " " and not self._near(rect, y, x):
                 grid[y][x] = (ch, fg_attr(c))
         if k in ("gradient", "flow", "rainbow"):
-            n = len(colors := backdrop_palette(k, fg, base))
+            n = len(colors := backdrop_palette(k, fg, base, vivid))
             if k == "rainbow":
                 at = lambda y, x: int((x / w * 0.8 + y / h * 0.4 - t / 15) % 1 * n) % n  # % 1 can give 1.0
             elif k == "gradient":
@@ -1504,7 +1525,7 @@ def fmt_clock(now, h12, secs=True):
 
 def main(scr, spec, color, h12, anchor, simple=False, prefix=False, style="block", size=1,
          noinput=False, mono=False, secs=True, blink=False, bg=None, only=False, effect="none",
-         bgfx="none", align="center"):
+         bgfx="none", align="center", vivid=VIVID):
     scr.bg = bg_rgb(bg) if bg else None
     # c / r pick any color but the background's own
     shown_colors = allowed(bg) if bg else COLORS
@@ -1572,6 +1593,7 @@ def main(scr, spec, color, h12, anchor, simple=False, prefix=False, style="block
                 i = CYCLE.index(style) if style in CYCLE else CYCLE.index("braille")
                 style = CYCLE[(i + (1 if k == "s" else -1)) % len(CYCLE)]
             if k == "e": effect = EFFECTS[(EFFECTS.index(effect) + 1) % len(EFFECTS)]
+            if k in ("{", "}"): vivid = min(100, max(0, vivid + (10 if k == "}" else -10)))
             if k == "B":
                 if bgfx == "dvd":
                     color = own_color
@@ -1592,7 +1614,7 @@ def main(scr, spec, color, h12, anchor, simple=False, prefix=False, style="block
         grid = [[(" ", 0)] * w for _ in range(h)]
         if show_help:
             current = settings(style, size, shown, color, bg, effect, h12, secs, blink, anchor,
-                               not only, bool(spec) and not nocount, prefix, bgfx, align)
+                               not only, bool(spec) and not nocount, prefix, bgfx, align, vivid)
             place(grid, help_lines(attr, current), (1, 1))
             scr.draw(grid)
             continue
@@ -1608,10 +1630,10 @@ def main(scr, spec, color, h12, anchor, simple=False, prefix=False, style="block
             color = random.choice([c for c in shown_colors if c != color] or shown_colors)
         place(grid, lines, anchor, rect[:2], align)
         if effect != "none":
-            effect_colors(grid, effect, scr.bg, time.monotonic())
+            effect_colors(grid, effect, scr.bg, time.monotonic(), vivid)
         if hint_on: hint(grid, anchor, attr)
         if bgfx not in ("none", "dvd"):
-            backdrop.paint(grid, rect, time.monotonic(), fg_rgb(color, bg), scr.bg or (0, 0, 0))
+            backdrop.paint(grid, rect, time.monotonic(), fg_rgb(color, bg), scr.bg or (0, 0, 0), vivid)
         scr.draw(grid)
 
 
@@ -1698,7 +1720,7 @@ def scrambled(lines, style):
     return [(scramble(text), *rest) for text, *rest in lines] if style == "scramble" else lines
 
 
-def styled_text(lines, color, bg, effect, colored, align="center"):
+def styled_text(lines, color, bg, effect, colored, align="center", vivid=VIVID):
     """frame() lines drawn as text for --print with a style: in color through
     the same escape codes as the full screen when colored, else plain."""
     if not colored:  # no color to tell 3d's side faces apart: draw them shaded
@@ -1713,7 +1735,7 @@ def styled_text(lines, color, bg, effect, colored, align="center"):
     scr.bg, scr.truecolor = (bg_rgb(bg) if bg else None), os.environ.get("COLORTERM", "").lower() in ("truecolor", "24bit")
     scr.colors = Screen._colors()
     if effect != "none":
-        effect_colors(grid, effect, scr.bg, time.monotonic())
+        effect_colors(grid, effect, scr.bg, time.monotonic(), vivid)
     out = []
     for row in grid:
         if not scr.bg:  # no background to fill: trailing blanks can go
@@ -1728,7 +1750,7 @@ def styled_text(lines, color, bg, effect, colored, align="center"):
 
 
 def print_lines(spec, h12, secs, prefix, simple, only, watch, style=None, size=1, color="cyan",
-                bg=None, effect="none", mono=False, align="center"):
+                bg=None, effect="none", mono=False, align="center", vivid=VIVID):
     """--print: the time once and exit. --watch: again every second (every minute
     with hh:mm), right after the time changes, until Ctrl-C. Plain, it is one
     line; with a style, the big digits, redrawn in place on a terminal and
@@ -1747,7 +1769,7 @@ def print_lines(spec, h12, secs, prefix, simple, only, watch, style=None, size=1
             else:
                 lines = frame(now, spec, fixed, h12, simple, prefix, style, size, attr, mono, secs,
                               only=only, still=True)
-                block = styled_text(lines, color, bg, effect, colored, align)
+                block = styled_text(lines, color, bg, effect, colored, align, vivid)
                 if drawn and tty:
                     sys.stdout.write(f"\x1b[{drawn}F\x1b[J")  # back to the block's top, clear below
                 elif drawn:
@@ -1777,7 +1799,7 @@ def cli():
     args, color, h12, target, anchor, simple, prefix = sys.argv[1:], "cyan", False, None, "c", False, False
     style, size, noinput, mono = "block", 1, False, False
     style_set = False  # -s given: --print and --watch draw in that style
-    align, halign, valign = "center", None, None  # -A; --halign / --valign override one axis of -a
+    align, halign, valign, vivid = "center", None, None, VIVID  # -A; --halign / --valign override one axis of -a
     secs, blink, bg, only, effect, bgfx = True, False, None, False, "none", "none"
     output = None  # --print or --watch: plain lines on stdout, no full screen
     picked = False  # True for -c, "random" for -r
@@ -1788,6 +1810,10 @@ def cli():
             color, picked = parse_color(args.pop(0)) if args else None, True
             if color is None:
                 sys.exit(color_error("-c", given))
+        elif a in ("-V", "--vivid"):
+            if not args or not args[0].isdigit() or not 0 <= int(args[0]) <= 100:
+                sys.exit("tclock: --vivid takes a number from 0 to 100")
+            vivid = int(args.pop(0))
         elif a in ("-A", "--align"):
             align = args.pop(0).lower() if args else ""
             align = {"l": "left", "c": "center", "r": "right", "middle": "center"}.get(align, align)
@@ -1863,14 +1889,14 @@ def cli():
         elif picked == "random":
             color = random.choice([c for c in COLORS if not (bg and same_color(c, bg))])
         print_lines(spec, h12, secs, prefix, simple, only, output == "--watch",
-                    style if style_set and style != "text" else None, size, color, bg, effect, mono, align)
+                    style if style_set and style != "text" else None, size, color, bg, effect, mono, align, vivid)
         return
     if not (sys.stdin.isatty() and sys.stdout.isatty()):
         sys.exit("tclock: needs a terminal")
     try:
         with Screen() as scr:
             main(scr, spec, color, h12, position, simple, prefix, style, size, noinput, mono,
-                 secs, blink, bg, only, effect, bgfx, align)
+                 secs, blink, bg, only, effect, bgfx, align, vivid)
     except KeyboardInterrupt:  # Ctrl-C: the only way out with --noinput
         pass
 

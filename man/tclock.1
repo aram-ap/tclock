@@ -3,7 +3,7 @@
 tclock \- terminal clock with an optional countdown to a target time
 .SH SYNOPSIS
 .B tclock
-[\fB\-12\fR|\fB\-24\fR] [\fB\-f\fR \fIFORMAT\fR] [\fB\-b\fR] [\fB\-c\fR \fICOLOR\fR|\fB\-r\fR] [\fB\-\-bg\fR \fICOLOR\fR] [\fB\-e\fR \fIEFFECT\fR] [\fB\-B\fR \fIEFFECT\fR] [\fB\-s\fR \fISTYLE\fR] [\fB\-z\fR \fISIZE\fR] [\fB\-a\fR \fIANCHOR\fR] [\fB\-\-halign\fR \fIH\fR] [\fB\-\-valign\fR \fIV\fR] [\fB\-A\fR \fIALIGN\fR] [\fB\-o\fR] [\fB\-\-simple\fR] [\fB\-\-noinput\fR] [\fB\-\-mono\fR] [\fB\-T\fR] [\fITARGET\fR]
+[\fB\-12\fR|\fB\-24\fR] [\fB\-f\fR \fIFORMAT\fR] [\fB\-b\fR] [\fB\-c\fR \fICOLOR\fR|\fB\-r\fR] [\fB\-\-bg\fR \fICOLOR\fR] [\fB\-e\fR \fIEFFECT\fR] [\fB\-B\fR \fIEFFECT\fR] [\fB\-V\fR \fIN\fR] [\fB\-s\fR \fISTYLE\fR] [\fB\-z\fR \fISIZE\fR] [\fB\-a\fR \fIANCHOR\fR] [\fB\-\-halign\fR \fIH\fR] [\fB\-\-valign\fR \fIV\fR] [\fB\-A\fR \fIALIGN\fR] [\fB\-o\fR] [\fB\-\-simple\fR] [\fB\-\-noinput\fR] [\fB\-\-mono\fR] [\fB\-T\fR] [\fITARGET\fR]
 .br
 .B tclock
 \fB\-\-print\fR | \fB\-\-watch\fR [\fB\-12\fR|\fB\-24\fR] [\fB\-f\fR \fIFORMAT\fR] [\fB\-o\fR] [\fB\-\-simple\fR] [\fB\-T\fR] [\fB\-s\fR \fISTYLE\fR [\fB\-z\fR \fISIZE\fR] [\fB\-c\fR \fICOLOR\fR|\fB\-r\fR] [\fB\-\-bg\fR \fICOLOR\fR] [\fB\-e\fR \fIEFFECT\fR] [\fB\-A\fR \fIALIGN\fR]] [\fITARGET\fR]
@@ -121,6 +121,14 @@ or
 .BR dvd .
 See
 .BR "BACKGROUND EFFECTS" .
+.TP
+.BI \-V ", " \-\-vivid " N"
+How much color the effects use, from 0 (subtle) to 100 (rich); the default is
+50. It sets the strength of the gradient, flow and rainbow backgrounds and the
+colors of the
+.B \-e rainbow
+digits. Up to 50 the digits keep 3:1 contrast; above it, the effects may trade
+some of it for color, down to 2:1.
 .TP
 .BI \-s ", " \-\-style " STYLE"
 Choose how the digits are drawn. The default is
@@ -345,6 +353,10 @@ Cycle the color effect: none, gradient, rainbow.
 Cycle the background effect: none, gradient, flow, rainbow, matrix, tubes,
 stars, fire, dvd.
 .TP
+.BR { " / " }
+Make the effects less or more vivid, in steps of 10 (see
+.BR \-V ).
+.TP
 .BR + " / " \-
 Make the digits bigger or smaller, stepping from the size on screen.
 .B =
@@ -472,8 +484,9 @@ background at the bottom, never below 3:1 contrast. The fade is blended in
 OKLab, so its steps look even.
 .TP
 .B rainbow
-The hues sweep across the digits and drift slowly; on a background, each hue
-is lightened or darkened to keep 3:1 contrast.
+The hues sweep across the digits and drift slowly. Every hue shares one
+lightness, so none stands out: light and vivid on a dark terminal, and on a
+background whichever of lighter or darker keeps 3:1 contrast with more color.
 .PP
 Labels and the help keep the plain digit color. Effects look smoothest on a
 24-bit color terminal.

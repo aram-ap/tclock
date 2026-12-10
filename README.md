@@ -91,7 +91,7 @@ This installs the script to `$PREFIX/bin` and the man page to
 ## Usage
 
 ```
-tclock [-12|-24] [-f FORMAT] [-b] [-c COLOR|-r] [--bg COLOR] [-e EFFECT] [-B EFFECT]
+tclock [-12|-24] [-f FORMAT] [-b] [-c COLOR|-r] [--bg COLOR] [-e EFFECT] [-B EFFECT] [-V N]
        [-s STYLE] [-z SIZE] [-a ANCHOR] [--halign H] [--valign V] [-A ALIGN] [-o] [--simple] [--noinput] [--mono] [-T] [TARGET]
 tclock --print | --watch [-12|-24] [-f FORMAT] [-o] [--simple] [-T]
                          [-s STYLE [-z SIZE] [-c COLOR|-r] [--bg COLOR] [-e EFFECT] [-A ALIGN]] [TARGET]
@@ -117,6 +117,7 @@ tclock -l | --styles | -h | -v
 | `--bg COLOR` | fill the screen with a background color, in the same forms as `-c`. See [Backgrounds](#backgrounds) |
 | `-e EFFECT`, `--effect EFFECT` | color effect: `none` (the default), `gradient` or `rainbow`. See [Effects](#effects) |
 | `-B EFFECT`, `--bg-effect EFFECT` | background effect: `none` (the default), `gradient`, `flow`, `rainbow`, `matrix`, `tubes`, `stars`, `fire` or `dvd`. See [Background effects](#background-effects) |
+| `-V N`, `--vivid N` | how much color the effects use, from 0 to 100 (default 50). Above 50, the effects may also trade some contrast for color, down to 2:1. See [Background effects](#background-effects) |
 | `-o`, `--countdown-only` | show only the countdown (and its `until` line), not the clock. Needs a target |
 | `-s STYLE` | digit style, see [Styles](#styles) (default `block`) |
 | `-z SIZE`, `--size SIZE` | digit size from 1 (the default) to 8; shrinks to fit the terminal. The FIGlet styles have one size |
@@ -135,7 +136,7 @@ tclock -l | --styles | -h | -v
 | `-h`       | show help                                       |
 | `-v`       | show version                                    |
 
-Keys while running: `?` shows all the keys and a bar with the current settings (a "? help" reminder shows for the first 5 seconds), `q` (or Esc) quits, `c` cycles colors, `r` picks a random color, `C` steps through background colors (starting with none) and `R` picks a random one, `i` inverts the colors (swaps the digit and background colors; pressed again, it puts them back), `t` toggles 12h/24h, `T` toggles the `T-` before the countdown, `o` and `O` show or hide the clock and the countdown (one of them always stays), `f` toggles `hh:mm:ss`/`hh:mm`, `b` toggles the blinking seconds colon, `s` and `S` step to the next and previous digit style, `e` cycles the color effects, `B` cycles the background effects, `+` and `-` make the digits bigger or smaller (`=` and `_` work too), `1`-`9` move the display (laid out like a numpad), and the arrow keys move it one step at a time.
+Keys while running: `?` shows all the keys and a bar with the current settings (a "? help" reminder shows for the first 5 seconds), `q` (or Esc) quits, `c` cycles colors, `r` picks a random color, `C` steps through background colors (starting with none) and `R` picks a random one, `i` inverts the colors (swaps the digit and background colors; pressed again, it puts them back), `t` toggles 12h/24h, `T` toggles the `T-` before the countdown, `o` and `O` show or hide the clock and the countdown (one of them always stays), `f` toggles `hh:mm:ss`/`hh:mm`, `b` toggles the blinking seconds colon, `s` and `S` step to the next and previous digit style, `e` cycles the color effects, `B` cycles the background effects, `{` and `}` make the effects less or more vivid, `+` and `-` make the digits bigger or smaller (`=` and `_` work too), `1`-`9` move the display (laid out like a numpad), and the arrow keys move it one step at a time.
 
 ### Examples
 
@@ -472,8 +473,10 @@ gave a hex color.
 - `gradient`: each block of digits fades from the digit color at the top
   toward the background at the bottom, but never below 3:1 contrast. The fade
   is blended in OKLab, so its steps look even.
-- `rainbow`: the hues sweep across the digits and drift slowly. On a
-  background, each hue is lightened or darkened to stay at 3:1 contrast.
+- `rainbow`: the hues sweep across the digits and drift slowly. Every hue
+  shares one lightness, so none stands out: light and vivid on a dark
+  terminal, and on a background whichever of lighter or darker keeps 3:1
+  contrast with more color.
 
 Labels and the help keep the plain digit color. Effects look smoothest on a
 24-bit color terminal; on 256 colors the shades come in steps.
@@ -494,7 +497,10 @@ Labels and the help keep the plain digit color. Effects look smoothest on a
 - `dvd`: the clock bounces around the screen, taking a new color at every edge.
 
 The gradients are blended in [OKLab](https://bottosson.github.io/posts/oklab/),
-so their steps look even and they don't go muddy in the middle. matrix, tubes
+so their steps look even and they don't go muddy in the middle. `-V` (or `{`
+and `}` while running) sets how much color they use, from 0 (subtle) to 100
+(rich); it affects the `-e rainbow` digits too. Up to 50 the digits keep 3:1
+contrast; above it, the effects may trade some of it for color, down to 2:1. matrix, tubes
 and stars keep clear of the clock. Behind the digits, gradients and fire are
 softened wherever the digits would drop below 3:1 contrast. The colored effects
 assume a dark terminal unless you give `--bg`, and look best on a 24-bit color
