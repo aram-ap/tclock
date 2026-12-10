@@ -279,7 +279,7 @@ best in fonts that draw them at full cell width.
 
 ## Colors
 
-![Six tclock examples: cyan outline digits on a dark terminal, white shadow digits on red, orange shadow digits on navy, black double-line digits on white, yellow lcd digits on purple, and a lavender braille countdown on indigo](docs/colors.svg)
+![Six tclock examples: cyan outline digits on a dark terminal, white dots on red, orange shadow digits on navy, black double-line digits on white, yellow lcd digits on purple, and a lavender braille countdown on indigo](docs/colors.svg)
 
 23 colors are available: `cyan green yellow red magenta blue white orange pink
 purple lime teal aqua gold coral salmon sky mint lavender indigo brown gray
