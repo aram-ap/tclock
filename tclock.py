@@ -6,7 +6,8 @@ usage: tclock [options] [TARGET]
 
 TARGET  11:30am, 17:00, +90m, +1h30m, +2d, -01:30:00 (none: just the clock)
 
-  -12, -24            12- or 24-hour display (default 24; -t = -12)
+  -12, -24            12- or 24-hour display (default: as the system shows
+                      the time; -t = -12)
   -f, --format F      hh:mm:ss (default) or hh:mm
   -b, --blink         blink the seconds colon
   -c COLOR            digit color: a name (-l lists them), #rrggbb or rgb(r,g,b)
@@ -1261,7 +1262,7 @@ def command_line(target=None, h12=False, secs=True, blink=False, color="cyan", b
     if useterm:
         d["color"], d["bg"] = useterm, None
         add(True, "--useterm")
-    add(h12, "-12")
+    add(h12 != system_12h(), "-12" if h12 else "-24")  # the system's own form needs neither
     add(not secs, "-f", "hh:mm")
     add(blink, "-b")
     add(color != d["color"], "-c", color_name(color))
@@ -2053,6 +2054,70 @@ def terminal_fg():
     return tuple(round(int(x, 16) * 255 / (16 ** len(x) - 1)) for x in m.groups())
 
 
+# where the time is usually written in 12-hour form, for a locale that isn't installed
+TWELVE_HOUR_COUNTRIES = {"US", "CA", "AU", "NZ", "IN", "PH", "PK", "BD", "EG", "SA", "MY", "CO", "SV", "HN", "NI"}
+
+
+def _locale_12h(name=""):
+    """Whether locale name's time format (the environment's LC_TIME for "")
+    is 12-hour, or None if that locale isn't there."""
+    import locale
+    saved = locale.setlocale(locale.LC_TIME)
+    try:
+        locale.setlocale(locale.LC_TIME, name)
+        fmt = locale.nl_langinfo(locale.T_FMT)
+    except (locale.Error, AttributeError):
+        # not installed: go by the country in its name (en_US.UTF-8 -> US)
+        if not name:
+            name = next((os.environ[v] for v in ("LC_ALL", "LC_TIME", "LANG") if os.environ.get(v)), "")
+        m = re.match(r"[a-z]{2,3}_([A-Z]{2})", name)
+        return (m[1] in TWELVE_HOUR_COUNTRIES and m[0] != "fr_CA") if m else None  # Quebec: 24-hour
+    finally:
+        locale.setlocale(locale.LC_TIME, saved)  # strftime's %p and the rest stay as they were
+    return any(code in fmt for code in ("%I", "%l", "%r"))
+
+
+def _run(*cmd):
+    """A command's output, stripped, or "" if it isn't there or fails."""
+    import subprocess
+    try:
+        return subprocess.run(cmd, capture_output=True, text=True, timeout=1).stdout.strip()
+    except (OSError, subprocess.SubprocessError):
+        return ""
+
+
+@functools.lru_cache(maxsize=None)
+def system_12h():
+    """Whether the system shows the time in 12-hour form, the default for -12 /
+    -24: macOS's 24-hour switch (else its region), KDE Plasma's clock widget,
+    GNOME's clock format, else the locale's time format (LC_TIME)."""
+    if sys.platform == "darwin":
+        if _run("defaults", "read", "-g", "AppleICUForce24HourTime") == "1":
+            return False
+        if _run("defaults", "read", "-g", "AppleICUForce12HourTime") == "1":
+            return True
+        region = _run("defaults", "read", "-g", "AppleLocale").split("@")[0]
+        if region:
+            found = _locale_12h(region + ".UTF-8")
+            if found is not None:
+                return found
+    desktop = os.environ.get("XDG_CURRENT_DESKTOP", "").upper()
+    if "KDE" in desktop:  # the clock widget: use24hFormat=0 is 12-hour, 2 is 24-hour, 1 (or none) the locale's
+        try:
+            path = os.path.join(os.environ.get("XDG_CONFIG_HOME") or os.path.expanduser("~/.config"),
+                                "plasma-org.kde.plasma.desktop-appletsrc")
+            m = re.search(r"^use24hFormat=([02])\s*$", open(path, encoding="utf-8", errors="replace").read(), re.M)
+            if m:
+                return m[1] == "0"
+        except OSError:
+            pass
+    if "GNOME" in desktop or "UNITY" in desktop:
+        fmt = _run("gsettings", "get", "org.gnome.desktop.interface", "clock-format").strip("'")
+        if fmt in ("12h", "24h"):
+            return fmt == "12h"
+    return bool(_locale_12h())
+
+
 def completion_options():
     """Every option, for the shell completions: (names, description, the values
     it takes or None, or "" for a value that can't be listed)."""
@@ -2129,7 +2194,7 @@ def color_error(opt, given):
 
 
 def cli():
-    args, color, h12, target, anchor, simple, prefix = sys.argv[1:], "cyan", False, None, "c", False, False
+    args, color, h12, target, anchor, simple, prefix = sys.argv[1:], "cyan", None, None, "c", False, False
     style, size, noinput, mono = "block", 1, False, False
     style_set = False  # -s given: --print and --watch draw in that style
     align, halign, valign, vivid = "center", None, None, VIVID  # -A; --halign / --valign override one axis of -a
@@ -2222,6 +2287,8 @@ def cli():
         elif a in ("-h", "--help"): print(__doc__); sys.exit()
         else: target = a
     anchor = ANCHOR_ALIASES.get(anchor, anchor)
+    if h12 is None:  # no -12 or -24: as the system shows the time
+        h12 = system_12h()
     if theme:  # the theme fills in what the command line didn't give
         look = theme_look(theme)
         if "color" not in given: color, picked = look["color"], "theme"

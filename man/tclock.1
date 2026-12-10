@@ -65,7 +65,17 @@ is also accepted (hours and minutes), as is a leading
 Show times in 12-hour format. The hour has no leading zero (8:30:00, not 08:30:00), on the countdown too (3:00:00, not 03:00:00), and AM or PM for the current time is shown under the clock, or at the start of the "until" line when there is a countdown (AM \(bu until 11:30:00 AM). \fB\-t\fR is an alias.
 .TP
 .B \-24
-24-hour format. This is the default.
+24-hour format. Without
+.B \-12
+or
+.BR \-24 ,
+tclock uses the form the system shows the time in: on macOS the 24-hour
+time setting (else the region); on KDE Plasma the clock widget's 12/24-hour
+setting; on GNOME its clock format; otherwise the locale's time format
+.RB ( LC_TIME ,
+then
+.BR LANG ),
+where en_US is 12-hour and en_GB 24-hour.
 .TP
 .BI \-f ", " \-\-format " FORMAT"
 Show times as

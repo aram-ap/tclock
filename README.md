@@ -174,7 +174,7 @@ tclock -l | --styles | -h | -v
 | Option     | Meaning                                         |
 | ---------- | ----------------------------------------------- |
 | `-12`      | 12-hour display: no leading zero on the clock or countdown, AM/PM for the current time shown under the clock or on the `until` line (`-t` is an alias) |
-| `-24`      | 24-hour display (the default)                   |
+| `-24`      | 24-hour display. Without `-12` or `-24`, tclock uses the form your system shows the time in: macOS's 24-hour time setting (else its region), the KDE Plasma clock's 12/24-hour setting, GNOME's clock format, or else your locale's time format (`LC_TIME`; en_US is 12-hour, en_GB 24-hour) |
 | `-f FORMAT`, `--format FORMAT` | `hh:mm:ss` (the default) or `hh:mm`, for the clock, the countdown and the `until` line. An `hh:mm` countdown rounds up to the minute, so it reaches `00:00` right at the target |
 | `-b`, `--blink` | blink the seconds colon once a second (in `hh:mm`, the only colon), on for the first half of each second |
 | `-c COLOR` | digit color: a name (default `cyan`), `#rrggbb`, `#rgb` or `rgb(r, g, b)`. See [Colors](#colors) |
