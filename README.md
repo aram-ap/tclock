@@ -91,7 +91,8 @@ This installs the script to `$PREFIX/bin` and the man page to
 ## Usage
 
 ```
-tclock [-12|-24] [-c COLOR|-r] [-s STYLE] [-z SIZE] [-a ANCHOR] [--simple] [--noinput] [-T] [TARGET]
+tclock [-12|-24] [-f FORMAT] [-b] [-c COLOR|-r] [-s STYLE] [-z SIZE] [-a ANCHOR]
+       [--simple] [--noinput] [--mono] [-T] [TARGET]
 tclock -l | --styles | -h | -v
 ```
 
@@ -107,6 +108,8 @@ tclock -l | --styles | -h | -v
 | ---------- | ----------------------------------------------- |
 | `-12`      | 12-hour display: no leading zero on the clock or countdown, AM/PM for the current time shown under the clock or on the `until` line (`-t` is an alias) |
 | `-24`      | 24-hour display (the default)                   |
+| `-f FORMAT`, `--format FORMAT` | `hh:mm:ss` (the default) or `hh:mm`, for the clock, the countdown and the `until` line. An `hh:mm` countdown rounds up to the minute, so it reaches `00:00` right at the target |
+| `-b`, `--blink` | blink the seconds colon once a second (in `hh:mm`, the only colon), on for the first half of each second |
 | `-c COLOR` | color name (default `cyan`)                     |
 | `-r`       | start with a random color (a later `-c` overrides it) |
 | `-s STYLE` | digit style, see [Styles](#styles) (default `block`) |
@@ -114,13 +117,14 @@ tclock -l | --styles | -h | -v
 | `-a ANCHOR`| screen position, see below (default `c`)       |
 | `--simple` | no extras: just the clock, plus the countdown if you give a target. No `until` label, `? help` reminder or "time's up!" |
 | `--noinput` | ignore the keyboard: no keys work and there's no `?` help or reminder. Quit with Ctrl-C. Handy for a clock in a status pane or on a shared screen |
+| `--mono`   | give hour digits a fixed width (the old behavior). By default they're trimmed to their ink, so a leading `1` doesn't leave a blank gap that pushes the clock off its anchor |
 | `-T`, `--use-t` | draw the countdown as `T-HH:MM:SS` (default is plain `HH:MM:SS`) |
 | `-l`       | list color names and exit                       |
 | `--styles` | list digit styles and exit                      |
 | `-h`       | show help                                       |
 | `-v`       | show version                                    |
 
-Keys while running: `?` shows all the keys (a "? help" reminder shows for the first 5 seconds), `q` (or Esc) quits, `c` cycles colors, `r` picks a random color, `t` toggles 12h/24h, `s` and `S` step to the next and previous digit style, `+` and `-` make the digits bigger or smaller (`=` and `_` work too), `1`-`9` move the display (laid out like a numpad), and the arrow keys move it one step at a time.
+Keys while running: `?` shows all the keys (a "? help" reminder shows for the first 5 seconds), `q` (or Esc) quits, `c` cycles colors, `r` picks a random color, `t` toggles 12h/24h, `f` toggles `hh:mm:ss`/`hh:mm`, `b` toggles the blinking seconds colon, `s` and `S` step to the next and previous digit style, `+` and `-` make the digits bigger or smaller (`=` and `_` work too), `1`-`9` move the display (laid out like a numpad), and the arrow keys move it one step at a time.
 
 ### Examples
 
@@ -136,6 +140,7 @@ tclock +25m                 # pomodoro-style timer
 tclock -s lcd 11:30am       # box-drawing seven-segment digits
 tclock -z 3 --simple        # big digits, shrunk if the terminal is too small
 tclock --noinput -a tr      # unattended clock in a pane: keys ignored, Ctrl-C quits
+tclock -f hh:mm -b -s lcd   # bedside-clock look: hours and minutes, blinking colon
 tclock +2d                  # two days, shown as 48:00:00
 tclock -r --simple -01:30:00  # random color, 1h30m timer
 ```
@@ -163,6 +168,10 @@ Long aliases also work, e.g. `-a top-left`, `-a bottom`, `-a center`.
   same time tomorrow.
 - A relative target (`+25m`) stops at `00:00:00` and shows "time's up!".
 - The display is centered by default and redraws on resize.
+- Hour digits are trimmed to their ink, so the clock lines up with its anchor
+  even when the hour starts with a `1` (`--mono` turns this off). Minutes and
+  seconds keep a fixed width, so the display doesn't shift every second; it
+  can move a little when the hour changes.
 - If the chosen size doesn't fit the terminal, tclock draws the largest size
   that does, and goes back up when the window grows. `+` and `-` step from the
   size on screen.

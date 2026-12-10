@@ -3,7 +3,7 @@
 tclock \- terminal clock with an optional countdown to a target time
 .SH SYNOPSIS
 .B tclock
-[\fB\-12\fR|\fB\-24\fR] [\fB\-c\fR \fICOLOR\fR|\fB\-r\fR] [\fB\-s\fR \fISTYLE\fR] [\fB\-z\fR \fISIZE\fR] [\fB\-a\fR \fIANCHOR\fR] [\fB\-\-simple\fR] [\fB\-\-noinput\fR] [\fB\-T\fR] [\fITARGET\fR]
+[\fB\-12\fR|\fB\-24\fR] [\fB\-f\fR \fIFORMAT\fR] [\fB\-b\fR] [\fB\-c\fR \fICOLOR\fR|\fB\-r\fR] [\fB\-s\fR \fISTYLE\fR] [\fB\-z\fR \fISIZE\fR] [\fB\-a\fR \fIANCHOR\fR] [\fB\-\-simple\fR] [\fB\-\-noinput\fR] [\fB\-\-mono\fR] [\fB\-T\fR] [\fITARGET\fR]
 .br
 .B tclock
 \fB\-l\fR | \fB\-\-styles\fR | \fB\-h\fR | \fB\-v\fR
@@ -64,6 +64,22 @@ Show times in 12-hour format. The hour has no leading zero (8:30:00, not 08:30:0
 .B \-24
 24-hour format. This is the default.
 .TP
+.BI \-f ", " \-\-format " FORMAT"
+Show times as
+.B hh:mm:ss
+(the default) or
+.BR hh:mm .
+This applies to the clock, the countdown and the "until" line. An
+.B hh:mm
+countdown rounds up to the whole minute, so it reaches 00:00 right at the
+target.
+.TP
+.BR \-b ", " \-\-blink
+Blink the seconds colon once a second: it is shown for the first half of each
+second and blank for the second half. In
+.B hh:mm
+format the only colon blinks. The other colons stay put, and nothing moves.
+.TP
 .BI \-c " COLOR"
 Set the display color. The default is
 .BR cyan .
@@ -110,6 +126,12 @@ work, including
 .BR q ,
 and there is no help screen or "? help" reminder. Quit with Ctrl-C.
 .TP
+.B \-\-mono
+Give every hour digit the same width, as older versions did. By default the
+hour digits are trimmed to the columns they draw in, so a leading 1 does not
+leave a blank gap that pushes the clock off its anchor. Minutes and seconds
+always keep a fixed width, so the display does not shift every second.
+.TP
 .BR \-T ", " \-\-use\-t
 Draw the countdown as T\-HH:MM:SS, with a T\- prefix. Without this option it is plain HH:MM:SS. In a terminal too narrow for the prefix (under about 70 columns) the T\- is left off.
 .TP
@@ -147,6 +169,12 @@ Switch to a random color (never the current one, and never black).
 .TP
 .B t
 Toggle between 12-hour and 24-hour display.
+.TP
+.B f
+Toggle between hh:mm:ss and hh:mm.
+.TP
+.B b
+Toggle the blinking seconds colon.
 .TP
 .B s
 Step to the next digit style.
@@ -236,6 +264,7 @@ tclock +25m
 tclock \-s lcd 11:30am
 tclock \-z 3 \-\-simple
 tclock \-\-noinput \-a tr
+tclock \-f hh:mm \-b \-s lcd
 tclock +2d
 tclock \-\-simple \-01:30:00
 .fi

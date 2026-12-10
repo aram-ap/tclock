@@ -1,12 +1,18 @@
 #!/usr/bin/env python3
 """tclock: tty-clock style clock, with an optional countdown to a target time underneath.
 
-usage: tclock [-12|-24] [-c COLOR|-r] [-s STYLE] [-z SIZE] [-a ANCHOR] [--simple] [--noinput] [-T] [TARGET]     e.g. tclock 11:30am | tclock 17:00 | tclock +90m
+usage: tclock [-12|-24] [-f FORMAT] [-b] [-c COLOR|-r] [-s STYLE] [-z SIZE] [-a ANCHOR]
+              [--simple] [--noinput] [--mono] [-T] [TARGET]
+  e.g. tclock 11:30am | tclock 17:00 | tclock +90m | tclock -f hh:mm -b
   TARGET  optional; without it, just the clock is shown.
           HH:MM, HH:MM:SS, 11:30am/pm; or relative: +90m, +1h30m, +45s, +2d
           (days count as hours), or -HH:MM:SS / -HH:MM (e.g. -01:30:00)
   -12     12-hour display (AM/PM);  -t is an alias
   -24     24-hour display (default)
+  -f      format: hh:mm:ss (default) or hh:mm, for the clock and countdown
+          (an hh:mm countdown rounds up to the minute); the f key toggles it
+  -b      blink the seconds colon (the only colon in hh:mm) once a second
+          (long form: --blink; the b key toggles it)
   -c      color name (default cyan); run with -l to list them
   -r      start with a random color (the r key picks another)
   -s      digit style: block (default), small, hash, shadow, dots,
@@ -18,9 +24,12 @@ usage: tclock [-12|-24] [-c COLOR|-r] [-s STYLE] [-z SIZE] [-a ANCHOR] [--simple
   --simple  no extras: just the clock (and the countdown, if TARGET is given);
             no "until" label, no "? help" hint, no "time's up!"
   --noinput  ignore the keyboard: no keys, no ? help; quit with Ctrl-C
+  --mono  fixed-width hour digits, the old behavior; by default hour digits
+          are trimmed to their ink, so a leading 1 doesn't leave a blank gap
   -T      draw the countdown as T-HH:MM:SS (long form: --use-t)
   -l      list colors;  -v  version
 Keys: ? show all keys, q quit, c cycle color, r random color, t toggle 12h/24h,
+      f toggle hh:mm:ss / hh:mm, b toggle the blinking seconds colon,
       s / S next / previous digit style, +/- bigger/smaller,
       1-9 move like a numpad (7 top-left, 5 center, 3 bottom-right),
       arrow keys move one step.
@@ -305,12 +314,30 @@ def next_target(spec, now, fixed):
     return t if t > now else t + timedelta(days=1)
 
 
-def render(s, style="block", size=1):
+def _trim(g):
+    """Drop the blank columns at a glyph's left and right edges."""
+    ink = [c for c in range(len(g[0])) if any(r[c] != " " for r in g)]
+    return [r[ink[0]: ink[-1] + 1] for r in g] if ink else g
+
+
+def render(s, style="block", size=1, mono=False, colon=True):
+    """Big-digit rows for s. Unless mono, the hour digits (everything before the
+    first ':') are trimmed to their ink, so a 1 doesn't carry blank columns that
+    push the clock off its anchor; minutes and seconds keep a fixed width so the
+    display doesn't shift every second. colon=False draws the last colon (the
+    seconds colon, or the only one in hh:mm) blank, at the same width so
+    nothing moves: the "off" half of a blink."""
     glyphs, xscale, gap = font(style, size)
     height = len(glyphs[" "])
     rows = [""] * height
-    for ch in s:
+    hours = 0 if mono else max(0, s.find(":"))
+    blank = -1 if colon else s.rfind(":")
+    for n, ch in enumerate(s):
         g = glyphs.get(ch, glyphs[" "])
+        if n < hours:
+            g = _trim(g)
+        if n == blank:  # dots: unlit dots, not a hole in the matrix
+            g = [r.replace("●", "·") if style == "dots" else " " * len(r) for r in g]
         for i in range(height):
             rows[i] += "".join(c * xscale for c in g[i]) + " " * gap
     return [r[: len(r) - gap] for r in rows]
@@ -456,6 +483,8 @@ HELP = [
     ("c", "cycle color"),
     ("r", "random color"),
     ("t", "toggle 12h / 24h"),
+    ("f", "toggle hh:mm:ss / hh:mm"),
+    ("b", "toggle blinking seconds colon"),
     ("s / S", "next / previous digit style"),
     ("+ / -", "bigger / smaller"),
     ("1-9", "move, like a numpad:"),
@@ -481,15 +510,15 @@ def hint(grid):
         grid[-1][j] = (ch, DIM)
 
 
-def fmt_clock(now, h12):
-    """24h: 08:30:00. 12h: 8:30:00 (no leading zero; AM/PM is drawn separately)."""
-    if h12:
-        return f"{now.hour % 12 or 12}:{now:%M:%S}"
-    return now.strftime("%H:%M:%S")
+def fmt_clock(now, h12, secs=True):
+    """24h: 08:30:00. 12h: 8:30:00 (no leading zero; AM/PM is drawn separately).
+    Without secs: 08:30 / 8:30."""
+    hh = str(now.hour % 12 or 12) if h12 else f"{now.hour:02d}"
+    return f"{hh}:{now:%M:%S}" if secs else f"{hh}:{now:%M}"
 
 
 def main(scr, spec, color, h12, anchor, simple=False, prefix=False, style="block", size=1,
-         noinput=False):
+         noinput=False, mono=False, secs=True, blink=False):
     ci = COLORS.index(color)
     start = datetime.now()
     fixed = start + spec[1] if spec and spec[0] == "rel" else None
@@ -502,7 +531,7 @@ def main(scr, spec, color, h12, anchor, simple=False, prefix=False, style="block
         now = datetime.now()
         h, w = scr.size()
         attr = (ci + 1) << 8
-        build = lambda sz, pre: frame(now, spec, fixed, h12, simple, pre, style, sz, attr)
+        build = lambda sz, pre: frame(now, spec, fixed, h12, simple, pre, style, sz, attr, mono, secs, blink)
         fits = lambda ls: max(len(l[0]) for l in ls) <= w - 2 and len(ls) <= h
         for k in keys:
             if k == "ESC" and show_help: show_help = False
@@ -511,6 +540,8 @@ def main(scr, spec, color, h12, anchor, simple=False, prefix=False, style="block
             if k == "c": ci = (ci + 1) % len(COLORS)
             if k == "r": ci = COLORS.index(random.choice([c for c in RANDOM_POOL if c != COLORS[ci]]))
             if k == "t": h12 = not h12
+            if k == "f": secs = not secs
+            if k == "b": blink = not blink
             if k == "s": style = STYLES[(STYLES.index(style) + 1) % len(STYLES)]
             if k == "S": style = STYLES[(STYLES.index(style) - 1) % len(STYLES)]
             # step from the size on screen (which may be smaller than asked for),
@@ -541,10 +572,13 @@ def main(scr, spec, color, h12, anchor, simple=False, prefix=False, style="block
         scr.draw(grid)
 
 
-def frame(now, spec, fixed, h12, simple, prefix, style, size, attr):
+def frame(now, spec, fixed, h12, simple, prefix, style, size, attr, mono=False, secs=True,
+          blink=False):
     """The display's lines, as (text, attr[, dim chars]) tuples for place()."""
     dim = DIM_CHARS.get(style, "")
-    lines = [(r, attr, dim) for r in render(fmt_clock(now, h12), style, size)]
+    colon = not blink or now.microsecond < 500_000  # blink the seconds colon: on for the first half second
+    big = lambda s: render(s, style, size, mono, colon)
+    lines = [(r, attr, dim) for r in big(fmt_clock(now, h12, secs))]
     if spec is None:  # plain clock, no countdown
         if h12:  # AM/PM for the current time, right under the clock
             lines.append((now.strftime("%p"), DIM))
@@ -555,7 +589,8 @@ def frame(now, spec, fixed, h12, simple, prefix, style, size, attr):
     left = max(0, int((target - now).total_seconds() + 0.999)) if target > now else 0
     hh, rem = divmod(left, 3600)
     mm, ss = divmod(rem, 60)
-    until = f"until {target.strftime('%-I:%M:%S %p' if h12 else '%H:%M:%S')}"
+    until = target.strftime(("%-I:%M" if h12 else "%H:%M") + (":%S" if secs else "") + (" %p" if h12 else ""))
+    until = f"until {until}"
     if simple:  # just the two clocks, no labels
         if h12:
             lines.append((now.strftime("%p"), DIM))
@@ -563,8 +598,10 @@ def frame(now, spec, fixed, h12, simple, prefix, style, size, attr):
     else:
         label = f"{now.strftime('%p')} · {until}" if h12 else until  # AM/PM for now, then the target
         lines += [("", 0), (label, DIM), ("", 0)]
-    left_s = f"{hh}:{mm:02d}:{ss:02d}" if h12 else f"{hh:02d}:{mm:02d}:{ss:02d}"
-    cd = render("T-" + left_s if prefix else left_s, style, size)
+    if not secs:  # whole minutes, rounded up, so 00:00 arrives exactly at the target
+        hh, mm = divmod((left + 59) // 60, 60)
+    left_s = (f"{hh}" if h12 else f"{hh:02d}") + f":{mm:02d}" + (f":{ss:02d}" if secs else "")
+    cd = big("T-" + left_s if prefix else left_s)
     lines += [(r, attr | BOLD, dim) for r in cd]
     if left == 0 and spec[0] == "rel" and not simple:
         lines += [("", 0), ("time's up!", BOLD | BLINK)]
@@ -573,7 +610,8 @@ def frame(now, spec, fixed, h12, simple, prefix, style, size, attr):
 
 def cli():
     args, color, h12, target, anchor, simple, prefix = sys.argv[1:], "cyan", False, None, "c", False, False
-    style, size, noinput = "block", 1, False
+    style, size, noinput, mono = "block", 1, False, False
+    secs, blink = True, False
     while args:
         a = args.pop(0)
         if a == "-c":
@@ -592,6 +630,13 @@ def cli():
             size = int(args.pop(0))
         elif a == "--simple": simple = True
         elif a == "--noinput": noinput = True
+        elif a == "--mono": mono = True
+        elif a in ("-b", "--blink"): blink = True
+        elif a in ("-f", "--format"):
+            fmt = args.pop(0).lower() if args else ""
+            if fmt not in ("hh:mm:ss", "hh:mm", "hms", "hm"):
+                sys.exit("tclock: --format takes hh:mm:ss or hh:mm")
+            secs = fmt in ("hh:mm:ss", "hms")
         elif a in ("--use-t", "-T"): prefix = True
         elif a in ("-12", "-t"): h12 = True
         elif a == "-24": h12 = False
@@ -610,7 +655,8 @@ def cli():
         sys.exit("tclock: needs a terminal")
     try:
         with Screen() as scr:
-            main(scr, spec, color, h12, ANCHORS[anchor], simple, prefix, style, size, noinput)
+            main(scr, spec, color, h12, ANCHORS[anchor], simple, prefix, style, size, noinput, mono,
+                 secs, blink)
     except KeyboardInterrupt:  # Ctrl-C: the only way out with --noinput
         pass
 
