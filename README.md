@@ -91,8 +91,9 @@ This installs the script to `$PREFIX/bin` and the man page to
 ## Usage
 
 ```
-tclock [-12|-24] [-f FORMAT] [-b] [-c COLOR|-r] [--bg COLOR] [-s STYLE] [-z SIZE]
-       [-a ANCHOR] [-o] [--simple] [--noinput] [--mono] [-T] [TARGET]
+tclock [-12|-24] [-f FORMAT] [-b] [-c COLOR|-r] [--bg COLOR] [-e EFFECT] [-s STYLE]
+       [-z SIZE] [-a ANCHOR] [-o] [--simple] [--noinput] [--mono] [-T] [TARGET]
+tclock --print | --watch [-12|-24] [-f FORMAT] [-o] [--simple] [-T] [TARGET]
 tclock -l | --styles | -h | -v
 ```
 
@@ -113,20 +114,23 @@ tclock -l | --styles | -h | -v
 | `-c COLOR` | digit color: a name (default `cyan`), `#rrggbb`, `#rgb` or `rgb(r, g, b)`. See [Colors](#colors) |
 | `-r`       | start with a random color (a later `-c` overrides it) |
 | `--bg COLOR` | fill the screen with a background color, in the same forms as `-c`. See [Backgrounds](#backgrounds) |
+| `-e EFFECT`, `--effect EFFECT` | color effect: `none` (the default), `gradient` or `rainbow`. See [Effects](#effects) |
 | `-o`, `--countdown-only` | show only the countdown (and its `until` line), not the clock. Needs a target |
 | `-s STYLE` | digit style, see [Styles](#styles) (default `block`) |
-| `-z SIZE`, `--size SIZE` | digit size from 1 (the default) to 8; shrinks to fit the terminal |
+| `-z SIZE`, `--size SIZE` | digit size from 1 (the default) to 8; shrinks to fit the terminal. The FIGlet styles have one size |
 | `-a ANCHOR`| screen position, see below (default `c`)       |
 | `--simple` | no extras: just the clock, plus the countdown if you give a target. No `until` label, `? help` reminder or "time's up!" |
 | `--noinput` | ignore the keyboard: no keys work and there's no `?` help or reminder. Quit with Ctrl-C. Handy for a clock in a status pane or on a shared screen |
 | `--mono`   | give hour digits a fixed width (the old behavior). By default they're trimmed to their ink, so a leading `1` doesn't leave a blank gap that pushes the clock off its anchor |
 | `-T`, `--use-t` | draw the countdown as `T-HH:MM:SS` (default is plain `HH:MM:SS`) |
+| `--print` | print the time, and the countdown if you give a target, as one plain line and exit: `08:30:00  02:59:12 until 11:30:00`. Works without a terminal, for status bars and scripts. Uses `-12`, `-f`, `-o`, `--simple` and `-T`; other options are ignored |
+| `--watch` | like `--print`, but a new line every second (every minute with `-f hh:mm`) until Ctrl-C |
 | `-l`       | list color names and exit                       |
 | `--styles` | list digit styles and exit                      |
 | `-h`       | show help                                       |
 | `-v`       | show version                                    |
 
-Keys while running: `?` shows all the keys (a "? help" reminder shows for the first 5 seconds), `q` (or Esc) quits, `c` cycles colors, `r` picks a random color, `C` steps through background colors (starting with none) and `R` picks a random one, `t` toggles 12h/24h, `f` toggles `hh:mm:ss`/`hh:mm`, `b` toggles the blinking seconds colon, `s` and `S` step to the next and previous digit style, `+` and `-` make the digits bigger or smaller (`=` and `_` work too), `1`-`9` move the display (laid out like a numpad), and the arrow keys move it one step at a time.
+Keys while running: `?` shows all the keys and a bar with the current settings (a "? help" reminder shows for the first 5 seconds), `q` (or Esc) quits, `c` cycles colors, `r` picks a random color, `C` steps through background colors (starting with none) and `R` picks a random one, `t` toggles 12h/24h, `T` toggles the `T-` before the countdown, `o` and `O` show or hide the clock and the countdown (one of them always stays), `f` toggles `hh:mm:ss`/`hh:mm`, `b` toggles the blinking seconds colon, `s` and `S` step to the next and previous digit style, `e` cycles the color effects, `+` and `-` make the digits bigger or smaller (`=` and `_` work too), `1`-`9` move the display (laid out like a numpad), and the arrow keys move it one step at a time.
 
 ### Examples
 
@@ -147,6 +151,9 @@ tclock -o +25m              # just the timer, no clock
 tclock --bg white -s dots   # dark digits on a white screen
 tclock +2d                  # two days, shown as 48:00:00
 tclock -r --simple -01:30:00  # random color, 1h30m timer
+tclock -s text -e rainbow   # the time as plain characters, in moving colors
+tclock --print -o 17:00     # one line for a script: 08:29:12 until 17:00:00
+tclock --watch -f hh:mm     # a line every minute, for a status bar
 ```
 
 ### Anchors
@@ -186,10 +193,13 @@ the "? help" reminder shows in the top-left corner instead of the bottom-left.
 
 ## Styles
 
-![tclock's eleven digit styles, each showing 12:34](docs/styles.svg)
+![tclock's 25 digit styles, each showing 12:34](docs/styles.svg)
 
 `-s` picks how the digits are drawn. While tclock runs, `s` steps to the next
 style and `S` (Shift-s) to the previous one. `--styles` lists them.
+
+In every style, the minutes and seconds keep a fixed width, so a changing
+second never moves the rest of the display.
 
 | Style     | Looks like                                                   |
 | --------- | ------------------------------------------------------------ |
@@ -197,13 +207,32 @@ style and `S` (Shift-s) to the previous one. `--styles` lists them.
 | `small`   | the same shapes in half blocks, 3 rows tall                  |
 | `hash`    | the block shapes drawn with `#`, plain ASCII                 |
 | `shadow`  | the block shapes with a dim `░` drop shadow                  |
+| `3d`      | the block shapes pushed back diagonally, with a dim `▒` side  |
+| `smooth`  | the block shapes with their outer corners cut diagonally (`◢◣`) |
+| `crt`     | the block shapes in scanlines, like an old monitor           |
 | `dots`    | a dot-matrix display: lit `●` dots on a grid of dim `·` ones |
 | `led`     | the same dot matrix with only the lit dots                   |
+| `binary`  | a binary clock: each digit a column of 4 dots, 8 at the top  |
 | `braille` | smoother, finer digits in braille dots, 3 rows tall          |
+| `sextant` | the same fine digits in 2x3 block characters, 4 rows tall. Needs a font with Unicode 13's "legacy computing" blocks, so `s` and `S` skip it |
 | `outline` | the block shapes traced with rounded box-drawing lines       |
 | `double`  | the same outline in double lines (`╔═╗`)                     |
+| `neon`    | the rounded outline with a faint `░` glow around it          |
 | `seg`     | seven-segment digits from `_` and `\|`, plain ASCII          |
 | `lcd`     | seven-segment digits from heavy box-drawing lines            |
+| `flip`    | a split-flap display: each digit on a card with a fold across the middle; when a digit changes, its card is caught mid-turn for a moment |
+| `words`   | a word clock: "IT'S TWENTY PAST EIGHT", to the nearest five minutes. The countdown stays in digits |
+| `ascii`   | FIGlet's "standard" font, plain ASCII                        |
+| `mini`    | FIGlet's "mini" font, 3 rows tall, plain ASCII               |
+| `slant`   | FIGlet's "slant" font, plain ASCII                           |
+| `ansi`    | FIGlet's "ANSI Shadow" font, blocks with a box-drawing shadow |
+| `alligator` | FIGlet's "alligator" texture (`:+:`, `+#+`), plain ASCII   |
+| `3d-ascii` | FIGlet's "3D-ASCII" font, plain ASCII                       |
+| `text`    | the time as plain characters, one row tall                   |
+
+The six FIGlet styles and `text` are drawn at one size; `+` and `-` don't
+change them. For plain text outside the full-screen display (a status bar, a
+script), see `--print` and `--watch`.
 
 ```
 small
@@ -226,12 +255,35 @@ shadow
     ██░  ░░ ██████  ██████░
      ░░      ░░░░░░  ░░░░░░
 
+3d
+    ██        ██████   ██████
+    ██▒  ██    ▒▒▒██▒   ▒▒▒██▒
+    ██▒▒  ▒▒  ██████▒▒ ██████▒▒
+    ██▒▒ ██▒▒ ██▒▒▒▒▒▒  ▒▒▒██▒▒
+    ██▒▒  ▒▒  ██████▒▒ ██████▒▒
+     ▒▒▒   ▒▒  ▒▒▒▒▒▒   ▒▒▒▒▒▒▒
+      ▒▒        ▒▒▒▒▒▒   ▒▒▒▒▒▒
+
+smooth
+    ██      █████◣  █████◣
+    ██  ██      ██      ██
+    ██      ◢████◤  ██████
+    ██  ██  ██          ██
+    ██      ◥█████  █████◤
+
+crt
+    ▀▀      ▀▀▀▀▀▀  ▀▀▀▀▀▀
+    ▀▀  ▀▀      ▀▀      ▀▀
+    ▀▀      ▀▀▀▀▀▀  ▀▀▀▀▀▀
+    ▀▀  ▀▀  ▀▀          ▀▀
+    ▀▀      ▀▀▀▀▀▀  ▀▀▀▀▀▀
+
 dots
-· · ●  ·  ● ● ●  ● ● ●
-· · ●  ●  · · ●  · · ●
-· · ●  ·  ● ● ●  ● ● ●
-· · ●  ●  ● · ·  · · ●
-· · ●  ·  ● ● ●  ● ● ●
+    · · ●  ·  ● ● ●  ● ● ●
+    · · ●  ●  · · ●  · · ●
+    · · ●  ·  ● ● ●  ● ● ●
+    · · ●  ●  ● · ·  · · ●
+    · · ●  ·  ● ● ●  ● ● ●
 
 led
     ●     ● ● ●  ● ● ●
@@ -240,10 +292,22 @@ led
     ●  ●  ●          ●
     ●     ● ● ●  ● ● ●
 
+binary
+    ·     ·  ·
+    ·     ·  ·
+    ·     ●  ●
+    ●     ·  ●
+
 braille
-⠠⢾⡇  ⣤ ⠾⠛⠛⣷ ⠾⠛⠛⣷
- ⢸⡇    ⣠⡶⠞⠋  ⠶⠶⣏
-⢠⣼⣧⡄ ⠛ ⣿⣤⣤⣤ ⢶⣤⣤⡿
+    ⠠⢾⡇  ⣤ ⠾⠛⠛⣷ ⠾⠛⠛⣷
+     ⢸⡇    ⣠⡶⠞⠋  ⠶⠶⣏
+    ⢠⣼⣧⡄ ⠛ ⣿⣤⣤⣤ ⢶⣤⣤⡿
+
+sextant
+    🬞🬻▌  🬭 🬻🬎🬎🬺 🬻🬎🬎🬺
+     ▐▌  🬂  🬭🬵🬝  🬭🬭🬝
+     ▐▌  🬭 🬻🬆🬀   🬂🬂🬺
+    🬦🬻🬺🬓 🬂 █🬹🬹🬹 🬬🬹🬹🬝
 
 outline
     ╭─╮     ╭─────╮ ╭─────╮
@@ -261,19 +325,98 @@ double
     ║ ║ ╚═╝ ║ ╚═══╗ ╔═══╝ ║
     ╚═╝     ╚═════╝ ╚═════╝
 
+neon
+    ╭─╮     ╭─────╮ ╭─────╮
+    │ │ ╭─╮ ╰───╮ │ ╰───╮ │
+    │ │ ╰─╯ ╭───╯ │ ╭───╯ │
+    │ │ ╭─╮ │ ╭───╯ ╰───╮ │
+    │ │ ╰─╯ │ ╰───╮ ╭───╯ │
+    ╰─╯     ╰─────╯ ╰─────╯
+
 seg
-        __   __
-   | .  __|  __|
-   | . |__   __|
+         __   __
+    | .  __|  __|
+    | . |__   __|
 
 lcd
-   ╻   ╺━━┓ ╺━━┓
-   ┃ ╏ ┏━━┛  ━━┫
-   ╹   ┗━━╸ ╺━━┛
+    ╻   ╺━━┓ ╺━━┓
+    ┃ ╏ ┏━━┛  ━━┫
+    ╹   ┗━━╸ ╺━━┛
+
+flip
+    ╭──────────╮    ╭──────────╮ ╭──────────╮
+    │   ▄██    │    │ ▄██████▄ │ │ ▄██████▄ │
+    │  ▀▀██    │ ██ │ ▀▀    ██ │ │ ▀▀    ██ │
+    │    ██    │    │   ▄▄▄██▀ │ │   ▄▄▄▄█▀ │
+    ├╌╌╌╌╌╌╌╌╌╌┤    ├╌╌╌╌╌╌╌╌╌╌┤ ├╌╌╌╌╌╌╌╌╌╌┤
+    │    ██    │    │ ▄██▀▀    │ │   ▀▀▀▀█▄ │
+    │    ██    │ ██ │ ██       │ │ ▄▄    ██ │
+    │  ██████  │    │ ████████ │ │ ▀██████▀ │
+    ╰──────────╯    ╰──────────╯ ╰──────────╯
+
+words
+    ▀█▀ ▀█▀ █ █▀▀
+     █   █    ▀▀█
+    ▀▀▀  ▀    ▀▀▀
+    ▀█▀ █   █ █▀▀ █▄ █ ▀█▀ █ █    █▀▀ ▀█▀ █ █ █▀▀
+     █  █ █ █ █▀  █ ▀█  █   █  ▀▀ █▀   █  █ █ █▀
+     ▀   ▀ ▀  ▀▀▀ ▀  ▀  ▀   ▀     ▀   ▀▀▀  ▀  ▀▀▀
+    █▀█ █▀█ █▀▀ ▀█▀     █▀█ █▄ █ █▀▀
+    █▀▀ █▀█ ▀▀█  █      █ █ █ ▀█ █▀
+    ▀   ▀ ▀ ▀▀▀  ▀      ▀▀▀ ▀  ▀ ▀▀▀
+
+ascii
+     _       ____     _____
+    / |  _  |___ \   |___ /
+    | | (_)   __) |    |_ \
+    | |  _   / __/    ___) |
+    |_| (_) |_____|  |____/
+
+mini
+          _    _
+    /| o   )   _)
+     | o  /_   _)
+
+slant
+       ___           ___        _____
+      <  /    _     |__ \      |__  /
+      / /    (_)    __/ /       /_ <
+     / /    _      / __/      ___/ /
+    /_/    (_)    /____/     /____/
+
+ansi
+     ██╗     ██████╗  ██████╗
+    ███║ ██╗ ╚════██╗ ╚════██╗
+    ╚██║ ╚═╝  █████╔╝  █████╔╝
+     ██║ ██╗ ██╔═══╝   ╚═══██╗
+     ██║ ╚═╝ ███████╗ ██████╔╝
+     ╚═╝     ╚══════╝ ╚═════╝
+
+alligator
+      :::        ::::::::   ::::::::
+    :+::+       :+:    :+: :+:    :+:
+      +:+   +:+       +:+         +:+
+      +#+           +#+       +#++:+
+      +#+   +#+   +#+             +#+
+      #+#        #+#       #+#    #+#
+    #######     ##########  ########
+
+3d-ascii
+      _____              _______        ________
+     / __  \      ___   /  ___  \      |\_____  \
+    |\/_|\  \    |\__\ /__/|_/  /|     \|____|\ /_
+    \|/ \ \  \   \|__| |__|//  / /           \|\  \
+         \ \  \   ___      /  /_/__         __\_\  \
+          \ \__\ |\__\    |\________\      |\_______\
+           \|__| \|__|     \|_______|      \|_______|
+
+text
+    1:23
 ```
 
 If your terminal's font draws box-drawing characters with gaps, try `block`,
-`small`, `shadow` or `hash`. `hash` and `seg` need nothing beyond ASCII.
+`small`, `shadow` or `hash`. `hash`, `seg`, `ascii`, `mini`, `slant`,
+`alligator` and `3d-ascii` need nothing beyond ASCII.
 `braille` and `dots` depend on the font having those characters, and look
 best in fonts that draw them at full cell width.
 
@@ -305,6 +448,18 @@ The rest of the interface (the `until` line, AM/PM, `? help`, the help screen,
 never repeats the current color, and with a background set it never picks the
 background's own color. `c` and `r` start from the named colors even when you
 gave a hex color.
+
+### Effects
+
+`-e` (or `e` while running) adds a color effect to the digits:
+
+- `gradient`: each block of digits fades from the digit color at the top
+  toward the background at the bottom, but never below 3:1 contrast.
+- `rainbow`: the hues sweep across the digits and drift slowly. On a
+  background, each hue is lightened or darkened to stay at 3:1 contrast.
+
+Labels and the help keep the plain digit color. Effects look smoothest on a
+24-bit color terminal; on 256 colors the shades come in steps.
 
 ### Backgrounds
 

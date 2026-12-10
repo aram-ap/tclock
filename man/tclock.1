@@ -3,7 +3,10 @@
 tclock \- terminal clock with an optional countdown to a target time
 .SH SYNOPSIS
 .B tclock
-[\fB\-12\fR|\fB\-24\fR] [\fB\-f\fR \fIFORMAT\fR] [\fB\-b\fR] [\fB\-c\fR \fICOLOR\fR|\fB\-r\fR] [\fB\-\-bg\fR \fICOLOR\fR] [\fB\-s\fR \fISTYLE\fR] [\fB\-z\fR \fISIZE\fR] [\fB\-a\fR \fIANCHOR\fR] [\fB\-o\fR] [\fB\-\-simple\fR] [\fB\-\-noinput\fR] [\fB\-\-mono\fR] [\fB\-T\fR] [\fITARGET\fR]
+[\fB\-12\fR|\fB\-24\fR] [\fB\-f\fR \fIFORMAT\fR] [\fB\-b\fR] [\fB\-c\fR \fICOLOR\fR|\fB\-r\fR] [\fB\-\-bg\fR \fICOLOR\fR] [\fB\-e\fR \fIEFFECT\fR] [\fB\-s\fR \fISTYLE\fR] [\fB\-z\fR \fISIZE\fR] [\fB\-a\fR \fIANCHOR\fR] [\fB\-o\fR] [\fB\-\-simple\fR] [\fB\-\-noinput\fR] [\fB\-\-mono\fR] [\fB\-T\fR] [\fITARGET\fR]
+.br
+.B tclock
+\fB\-\-print\fR | \fB\-\-watch\fR [\fB\-12\fR|\fB\-24\fR] [\fB\-f\fR \fIFORMAT\fR] [\fB\-o\fR] [\fB\-\-simple\fR] [\fB\-T\fR] [\fITARGET\fR]
 .br
 .B tclock
 \fB\-l\fR | \fB\-\-styles\fR | \fB\-h\fR | \fB\-v\fR
@@ -93,6 +96,16 @@ or
 See
 .BR COLORS .
 .TP
+.BI \-e ", " \-\-effect " EFFECT"
+Add a color effect to the digits:
+.B none
+(the default),
+.B gradient
+or
+.BR rainbow .
+See
+.BR EFFECTS .
+.TP
 .BI \-s ", " \-\-style " STYLE"
 Choose how the digits are drawn. The default is
 .BR block .
@@ -157,6 +170,27 @@ See
 Show only the countdown and its "until" line, without the clock. Needs a
 .IR TARGET .
 .TP
+.B \-\-print
+Print the time, and the countdown if a
+.I TARGET
+is given, as one plain line and exit, for example
+"08:30:00  02:59:12 until 11:30:00". Needs no terminal, so it works in status
+bars and scripts. Only
+.BR \-12 ,
+.BR \-f ,
+.BR \-o ,
+.B \-\-simple
+and
+.B \-T
+apply.
+.TP
+.B \-\-watch
+Like
+.BR \-\-print ,
+but print a new line every second (every minute with
+.BR "\-f hh:mm" )
+until interrupted.
+.TP
 .B \-l
 List the available color names and exit.
 .TP
@@ -173,7 +207,7 @@ None of these work with
 .BR \-\-noinput .
 .TP
 .B ?
-Show or hide a list of all the keys. For the first 5 seconds after startup a dim "? help" reminder is shown in the bottom-left corner (top-left when the display is anchored at the bottom).
+Show or hide a list of all the keys, with a bar showing the current style, size, colors, effect, format, blink setting and position. For the first 5 seconds after startup a dim "? help" reminder is shown in the bottom-left corner (top-left when the display is anchored at the bottom).
 .TP
 .B q
 Quit (Esc also works).
@@ -195,6 +229,23 @@ Switch to a random background color.
 .B t
 Toggle between 12-hour and 24-hour display.
 .TP
+.B T
+Toggle the T\- before the countdown (like
+.BR \-T ).
+.TP
+.B o
+Show or hide the clock (like
+.BR \-o ).
+.TP
+.B O
+Show or hide the countdown.
+.B o
+and
+.B O
+never hide both: one of them always stays on screen. Without a
+.IR TARGET ,
+there is no countdown and neither key does anything.
+.TP
 .B f
 Toggle between hh:mm:ss and hh:mm.
 .TP
@@ -206,6 +257,14 @@ Step to the next digit style.
 .TP
 .B S
 Step to the previous digit style.
+.B s
+and
+.B S
+skip
+.BR sextant .
+.TP
+.B e
+Cycle the color effect: none, gradient, rainbow.
 .TP
 .BR + " / " \-
 Make the digits bigger or smaller, stepping from the size on screen.
@@ -249,14 +308,34 @@ The block shapes drawn with #, plain ASCII.
 .B shadow
 The block shapes with a dim, light-shade drop shadow.
 .TP
+.B 3d
+The block shapes pushed back diagonally, with a dim, medium-shade side.
+.TP
+.B smooth
+The block shapes with their outer corners cut diagonally.
+.TP
+.B crt
+The block shapes drawn as scanlines, like an old monitor.
+.TP
 .B dots
 A dot-matrix display: lit dots on a grid of dim, unlit ones.
 .TP
 .B led
 The same dot matrix with only the lit dots.
 .TP
+.B binary
+A binary clock: each digit a column of four dots, 8 at the top.
+.TP
 .B braille
 Smoother, finer digits drawn with braille dots, three rows tall.
+.TP
+.B sextant
+The same fine digits in 2x3 block characters, four rows tall. Needs a font
+with the Unicode 13 "legacy computing" blocks, so the
+.B s
+and
+.B S
+keys skip it.
 .TP
 .B outline
 The block shapes traced with rounded box-drawing lines, six rows tall.
@@ -264,11 +343,54 @@ The block shapes traced with rounded box-drawing lines, six rows tall.
 .B double
 The same outline in double box-drawing lines.
 .TP
+.B neon
+The rounded outline with a faint glow around it.
+.TP
 .B seg
 Seven-segment digits drawn with _ and |, plain ASCII.
 .TP
 .B lcd
 Seven-segment digits drawn with heavy box-drawing lines.
+.TP
+.B flip
+A split-flap display: each digit on a card with a fold across the middle.
+When a digit changes, its card is shown mid-turn for a moment.
+.TP
+.B words
+A word clock ("IT'S TWENTY PAST EIGHT"), to the nearest five minutes. The
+countdown stays in digits.
+.TP
+.B text
+The time as plain characters, one row tall. For plain text outside the
+full-screen display, see
+.BR \-\-print .
+.TP
+.BR ascii ", " mini ", " slant ", " ansi ", " alligator ", " 3d\-ascii
+The FIGlet fonts "standard", "mini", "slant", "ANSI Shadow", "alligator" and
+"3D-ASCII". They, and
+.BR text ,
+are drawn at one size, so
+.B \-z
+and the
+.B +
+and
+.B \-
+keys do not change them.
+.PP
+In every style the minutes and seconds keep a fixed width, so a changing
+second never moves the rest of the display.
+.SH EFFECTS
+.TP
+.B gradient
+Each block of digits fades from the digit color at the top toward the
+background at the bottom, never below 3:1 contrast.
+.TP
+.B rainbow
+The hues sweep across the digits and drift slowly; on a background, each hue
+is lightened or darkened to keep 3:1 contrast.
+.PP
+Labels and the help keep the plain digit color. Effects look smoothest on a
+24-bit color terminal.
 .SH COLORS
 Named colors are fixed 256-color palette entries, so the terminal theme does not
 change them.
@@ -352,6 +474,9 @@ tclock \-o +25m
 tclock \-\-bg white \-s dots
 tclock +2d
 tclock \-\-simple \-01:30:00
+tclock \-s text \-e rainbow
+tclock \-\-print \-o 17:00
+tclock \-\-watch \-f hh:mm
 .fi
 .SH SEE ALSO
 .BR tty\-clock (1)

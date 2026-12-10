@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
 """tclock: tty-clock style clock, with an optional countdown to a target time underneath.
 
-usage: tclock [-12|-24] [-f FORMAT] [-b] [-c COLOR|-r] [--bg COLOR] [-s STYLE] [-z SIZE]
-              [-a ANCHOR] [-o] [--simple] [--noinput] [--mono] [-T] [TARGET]
+usage: tclock [-12|-24] [-f FORMAT] [-b] [-c COLOR|-r] [--bg COLOR] [-e EFFECT] [-s STYLE]
+              [-z SIZE] [-a ANCHOR] [-o] [--simple] [--noinput] [--mono] [-T] [TARGET]
+       tclock --print | --watch [-12|-24] [-f FORMAT] [-o] [--simple] [-T] [TARGET]
   e.g. tclock 11:30am | tclock 17:00 | tclock +90m | tclock -f hh:mm -b
   TARGET  optional; without it, just the clock is shown.
           HH:MM, HH:MM:SS, 11:30am/pm; or relative: +90m, +1h30m, +45s, +2d
@@ -19,9 +20,18 @@ usage: tclock [-12|-24] [-f FORMAT] [-b] [-c COLOR|-r] [--bg COLOR] [-s STYLE] [
   --bg    background color for the whole screen, in the same forms as -c
           (default: the terminal's own); other colors adjust to stay readable;
           the C and R keys step through backgrounds or pick a random one
-  -s      digit style: block (default), small, hash, shadow, dots,
-          led, braille, outline, double, seg, lcd;
-          --styles lists them (s and S step through them)
+  -e      color effect: none (default), gradient (the digits fade toward the
+          background, top to bottom) or rainbow (moving hues); the e key cycles
+          them; smoothest on 24-bit terminals
+  -s      digit style (--styles lists them; s and S step through them):
+            blocks:  block (default), small, hash, shadow, 3d, smooth, crt
+            dots:    dots, led, binary (a binary clock), braille, sextant
+            lines:   outline, double, neon, seg, lcd
+            other:   flip (split-flap cards), words (a word clock)
+            FIGlet:  ascii, mini, slant, ansi, alligator, 3d-ascii (one size)
+            text:    plain characters, one row
+          sextant needs a font with Unicode 13 block characters, so s and S
+          skip it
   -z      size, 1 (default) to 8; shrinks to fit the terminal (+/- keys)
   -a      position: tl tc tr / ml c mr / bl bc br (default c = centered);
           also top-left, top, right, bottom-right, center, etc.
@@ -30,18 +40,22 @@ usage: tclock [-12|-24] [-f FORMAT] [-b] [-c COLOR|-r] [--bg COLOR] [-s STYLE] [
   --noinput  ignore the keyboard: no keys, no ? help; quit with Ctrl-C
   --mono  fixed-width hour digits, the old behavior; by default hour digits
           are trimmed to their ink, so a leading 1 doesn't leave a blank gap
+  --print  print the time (and countdown) as one plain line and exit, for
+           status bars and scripts; no terminal needed
+  --watch  the same, a new line every second (every minute with -f hh:mm)
   -o      show only the countdown, not the clock (needs TARGET;
           long form: --countdown-only)
   -T      draw the countdown as T-HH:MM:SS (long form: --use-t)
   -l      list colors;  -v  version
 Keys: ? show all keys, q quit, c cycle color, r random color,
-      C / R next / random background, t toggle 12h/24h,
+      C / R next / random background, t toggle 12h/24h, T toggle T-,
+      o / O show or hide the clock / the countdown,
       f toggle hh:mm:ss / hh:mm, b toggle the blinking seconds colon,
-      s / S next / previous digit style, +/- bigger/smaller,
+      s / S next / previous digit style, e color effect, +/- bigger/smaller,
       1-9 move like a numpad (7 top-left, 5 center, 3 bottom-right),
       arrow keys move one step.
 """
-import functools, os, random, re, select, signal, sys, termios, time, tty
+import colorsys, functools, os, random, re, select, signal, sys, termios, time, tty
 from datetime import datetime, timedelta
 
 DIGITS = {
@@ -230,9 +244,268 @@ LCD_RAW = {  # seven-segment, heavy box-drawing lines
 _SEG_CONT = lambda above, below: below.replace("_", " ").replace(".", " ")
 # lcd: continue every line that leaves the row above going down
 _LCD_CONT = lambda above, below: "".join("┃" if c in "┏┓┃┣┫╻┳" else " " for c in above)
-STYLES = ["block", "small", "hash", "shadow", "dots", "led",
-          "braille", "outline", "double", "seg", "lcd"]
+
+
+def _sextant(bitmap):
+    """Pack a fine pixel bitmap into sextant cells (Unicode 13's 2x3 blocks)."""
+    def cell(n):
+        if n in (0, 63, 21, 42): return {0: " ", 63: "█", 21: "▌", 42: "▐"}[n]
+        return chr(0x1FB00 + n - 1 - (n > 21) - (n > 42))  # the block skips ▌ and ▐
+    out = {}
+    for ch, rows in bitmap.items():
+        h, w = len(rows), len(rows[0])
+        on = lambda y, x: y < h and x < w and rows[y][x] == "#"
+        out[ch] = ["".join(cell(sum(1 << (2 * dy + dx) for dy in range(3) for dx in range(2) if on(y + dy, x + dx)))
+                           for x in range(0, w, 2)) for y in range(0, h, 3)]
+    return out
+
+
+def _smooth(bitmap):
+    """Block digits, widened, with their outer corners cut by diagonal half cells."""
+    out = {}
+    for ch, rows in bitmap.items():
+        rows = ["".join(c * 2 for c in r) for r in rows]
+        h, w = len(rows), len(rows[0])
+        on = lambda y, x: 0 <= y < h and 0 <= x < w and rows[y][x] != " "
+
+        def cell(y, x):
+            if not on(y, x): return " "
+            # a corner is cut only where the stroke runs on in both directions,
+            # so colon dots, the bar of a -, and the top of a 1 stay square
+            u, d, l, r = on(y - 1, x), on(y + 1, x), on(y, x - 1), on(y, x + 1)
+            wide_r, wide_l = on(y, x + 2), on(y, x - 2)
+            return ("◢" if not u and not l and d and wide_r else "◣" if not u and not r and d and wide_l else
+                    "◥" if not d and not l and u and wide_r else "◤" if not d and not r and u and wide_l else "█")
+        out[ch] = ["".join(cell(y, x) for x in range(w)) for y in range(h)]
+    return out
+
+
+def _extrude(bitmap, depth=2, shade="▒"):
+    """Block digits pushed back diagonally: a solid side depth cells deep."""
+    out = {}
+    for ch, rows in bitmap.items():
+        rows = ["".join(c * 2 for c in r) for r in rows]
+        h, w = len(rows), len(rows[0])
+        on = lambda y, x: 0 <= y < h and 0 <= x < w and rows[y][x] != " "
+        out[ch] = ["".join("█" if on(y, x) else shade if any(on(y - k, x - k) for k in range(1, depth + 1)) else " "
+                           for x in range(w + depth)) for y in range(h + depth)]
+    return out
+
+
+def _flip(size):
+    """Split-flap cards: each digit (the fine font, in half blocks) in a rounded
+    card, cut across the middle by a dashed line. The colon stands alone."""
+    half = _half({c: ["".join("█" if p == "#" else " " for p in r) for r in rows]
+                  for c, rows in _scale(FINE, size).items()})
+    out = {}
+    for ch, rows in half.items():
+        w, mid = len(rows[0]), len(rows) // 2
+        if ch in ": ":
+            blank = " " * w
+            out[ch] = [blank, *rows[:mid], blank, *rows[mid:], blank]
+            continue
+        p = " " * size
+        out[ch] = ["╭" + "─" * (w + 2 * size) + "╮",
+                   *[f"│{p}{r}{p}│" for r in rows[:mid]],
+                   "├" + "╌" * (w + 2 * size) + "┤",
+                   *[f"│{p}{r}{p}│" for r in rows[mid:]],
+                   "╰" + "─" * (w + 2 * size) + "╯"]
+    return out
+
+
+# binary-coded decimal: each digit a column of 4 bits, 8 at the top
+BINARY = {**{str(d): ["█" if d >> (3 - r) & 1 else " " for r in range(4)] for d in range(10)},
+          ":": [" "] * 4, " ": [" "] * 4, "T": ["███", " █ ", " █ ", " █ "], "-": ["  ", "██", "  ", "  "]}
+
+# 3x5 letters for the word clock (with DIGITS for the countdown)
+LETTERS = {
+    "A": ["███", "█ █", "███", "█ █", "█ █"], "C": ["███", "█  ", "█  ", "█  ", "███"],
+    "E": ["███", "█  ", "██ ", "█  ", "███"], "F": ["███", "█  ", "██ ", "█  ", "█  "],
+    "G": ["███", "█  ", "█ █", "█ █", "███"], "H": ["█ █", "█ █", "███", "█ █", "█ █"],
+    "I": ["███", " █ ", " █ ", " █ ", "███"], "K": ["█ █", "█ █", "██ ", "█ █", "█ █"],
+    "L": ["█  ", "█  ", "█  ", "█  ", "███"], "N": ["█  █", "██ █", "█ ██", "█  █", "█  █"],
+    "O": ["███", "█ █", "█ █", "█ █", "███"], "P": ["███", "█ █", "███", "█  ", "█  "],
+    "Q": ["███", "█ █", "█ █", "███", "  █"], "R": ["██ ", "█ █", "██ ", "█ █", "█ █"],
+    "S": ["███", "█  ", "███", "  █", "███"], "U": ["█ █", "█ █", "█ █", "█ █", "███"],
+    "V": ["█ █", "█ █", "█ █", "█ █", " █ "], "W": ["█   █", "█   █", "█ █ █", "█ █ █", " █ █ "],
+    "X": ["█ █", "█ █", " █ ", "█ █", "█ █"], "Y": ["█ █", "█ █", " █ ", " █ ", " █ "],
+    "'": ["█", "█", " ", " ", " "],
+}
+HOURS = "TWELVE ONE TWO THREE FOUR FIVE SIX SEVEN EIGHT NINE TEN ELEVEN".split()
+PAST = ["", "FIVE", "TEN", "QUARTER", "TWENTY", "TWENTY-FIVE", "HALF"]
+
+
+def word_time(now, width=11):
+    """The time in words, to the nearest five minutes, wrapped to lines of at
+    most width characters: IT'S / TWENTY PAST / EIGHT."""
+    five = round((now.minute * 60 + now.second) / 300)  # 0-12
+    hour = now.hour + (five > 6)
+    name = HOURS[hour % 12]
+    words = (["IT'S", name, "O'CLOCK"] if five % 12 == 0 else
+             ["IT'S", PAST[five], "PAST", name] if five <= 6 else ["IT'S", PAST[12 - five], "TO", name])
+    lines = [words[0]]
+    for w in words[1:]:
+        if len(lines[-1]) + 1 + len(w) <= width:
+            lines[-1] += " " + w
+        else:
+            lines.append(w)
+    return lines
+
+
+def _pad(glyphs):
+    """Make every row of each glyph as wide as the glyph's widest row."""
+    out = {}
+    for ch, rows in glyphs.items():
+        w = max(len(r) for r in rows)
+        out[ch] = [r.ljust(w) for r in rows]
+    assert len({len(g) for g in out.values()}) == 1, "every glyph needs the same height"
+    return out
+
+
+def _texture(bitmap, tex, alt=None):
+    """Fill an 'X' bitmap with a per-row character texture (alligator). The
+    texture starts over at each stroke, so every stem reads the same (:+:);
+    alt[row][i] replaces the i-th (mod 6) character of a stroke on that row."""
+    def row(y, r):
+        out, i = "", 0
+        for c in r:
+            i = i + 1 if c == "X" else 0
+            out += (alt.get(y, {}).get((i - 1) % 6) or tex[y][(i - 1) % len(tex[y])]) if c == "X" else " "
+        return out
+    return {ch: [row(y, r) for y, r in enumerate(rows)] for ch, rows in bitmap.items()}
+
+
+# FIGlet-style fonts, drawn as they are at every size. 0-3 and the colon of
+# ansi, mini, slant and 3d-ascii follow the samples they were made from; the
+# other characters are drawn to match.
+ASCII = _pad({  # FIGlet's "standard"
+    "0": ["  ___  ", r" / _ \ ", r"| | | |", r"| |_| |", r" \___/ "],
+    "1": [" _ ", "/ |", "| |", "| |", "|_|"],
+    "2": [" ____  ", r"|___ \ ", "  __) |", " / __/ ", "|_____|"],
+    "3": [" _____ ", "|___ / ", r"  |_ \ ", " ___) |", "|____/ "],
+    "4": [" _  _   ", "| || |  ", "| || |_ ", "|__   _|", "   |_|  "],
+    "5": [" ____  ", "| ___| ", r"|___ \ ", " ___) |", "|____/ "],
+    "6": ["  __   ", " / /_  ", r"| '_ \ ", "| (_) |", r" \___/ "],
+    "7": [" _____ ", "|___  |", "   / / ", "  / /  ", " /_/   "],
+    "8": ["  ___  ", " ( _ ) ", r" / _ \ ", "| (_) |", r" \___/ "],
+    "9": ["  ___  ", r" / _ \ ", "| (_) |", r" \__, |", "   /_/ "],
+    ":": ["   ", " _ ", "(_)", " _ ", "(_)"],
+    "T": [" _____ ", "|_   _|", "  | |  ", "  | |  ", "  |_|  "],
+    "-": ["       ", "       ", " _____ ", "|_____|", "       "],
+    " ": ["   "] * 5,
+})
+ANSI = _pad({  # FIGlet's "ANSI Shadow"
+    "0": [" ██████╗ ", "██╔═████╗", "██║██╔██║", "████╔╝██║", "╚██████╔╝", " ╚═════╝ "],
+    "1": [" ██╗", "███║", "╚██║", " ██║", " ██║", " ╚═╝"],
+    "2": ["██████╗ ", "╚════██╗", " █████╔╝", "██╔═══╝ ", "███████╗", "╚══════╝"],
+    "3": ["██████╗ ", "╚════██╗", " █████╔╝", " ╚═══██╗", "██████╔╝", "╚═════╝ "],
+    "4": ["██╗  ██╗", "██║  ██║", "███████║", "╚════██║", "     ██║", "     ╚═╝"],
+    "5": ["███████╗", "██╔════╝", "███████╗", "╚════██║", "███████║", "╚══════╝"],
+    "6": [" ██████╗ ", "██╔════╝ ", "███████╗ ", "██╔═══██╗", "╚██████╔╝", " ╚═════╝ "],
+    "7": ["███████╗", "╚════██║", "    ██╔╝", "   ██╔╝ ", "   ██║  ", "   ╚═╝  "],
+    "8": [" █████╗ ", "██╔══██╗", "╚█████╔╝", "██╔══██╗", "╚█████╔╝", " ╚════╝ "],
+    "9": [" █████╗ ", "██╔══██╗", "╚██████║", " ╚═══██║", " █████╔╝", " ╚════╝ "],
+    ":": ["   ", "██╗", "╚═╝", "██╗", "╚═╝", "   "],
+    "T": ["████████╗", "╚══██╔══╝", "   ██║   ", "   ██║   ", "   ██║   ", "   ╚═╝   "],
+    "-": ["      ", "      ", "█████╗", "╚════╝", "      ", "      "],
+    " ": ["   "] * 6,
+})
+MINI = _pad({  # FIGlet's "mini"
+    "0": [" _ ", r"/ \ ".rstrip(), r"\_/"], "1": ["  ", "/|", " |"],
+    "2": ["_ ", " )", "/_"], "3": ["_ ", "_)", "_)"],
+    "4": ["    ", "|_|_", "  | "], "5": [" _ ", "|_ ", " _)"],
+    "6": [" _ ", "|_ ", "|_)"], "7": ["__", " /", "/ "],
+    "8": [" _ ", "(_)", "(_)"], "9": [" _ ", "(_|", "  |"],
+    ":": [" ", "o", "o"], "T": ["___", " | ", " | "], "-": ["  ", "__", "  "], " ": ["  "] * 3,
+})
+SLANT = _pad({  # FIGlet's "slant"
+    "0": ["   ____ ", r"  / __ \ ".rstrip(), " / / / /", "/ /_/ / ", r"\____/  "],
+    "1": ["   ___", "  <  /", "  / / ", " / /  ", "/_/   "],
+    "2": ["   ___ ", r"  |__ \ ".rstrip(), "  __/ /", " / __/ ", "/____/ "],
+    "3": ["   _____", "  |__  /", "   /_ < ", " ___/ / ", "/____/  "],
+    "4": ["   __ __", "  / // /", " / // /_", "/__  __/", "  /_/   "],
+    "5": ["    ______", "   / ____/", r"  /___ \  ", " ____/ /  ", "/_____/   "],
+    "6": ["   _____", "  / ___/", r" / __ \ ", "/ /_/ / ", r"\____/  "],
+    "7": [" _____", "/__  /", "  / / ", " / /  ", "/_/   "],
+    "8": ["   ____ ", "  ( __ )", " / __  |", "/ /_/ / ", r"\____/  "],
+    "9": ["   ____ ", r"  / __ \ ".rstrip(), " / /_/ /", r" \__, / ", "/____/  "],
+    ":": ["     ", "   _ ", "  (_)", " _   ", "(_)  "],
+    "T": ["  ______", " /_  __/", "  / /   ", " / /    ", "/_/     "],
+    "-": ["        ", "        ", " ______ ", "/_____/ ", "        "],
+    " ": ["    "] * 5,
+})
+THREED = _pad({  # FIGlet's "3D-ASCII"
+    "0": [" ________    ", r"|\   __  \   ", r"\ \  \|\  \  ", r" \ \  \\\  \ ", r"  \ \  \\\  \ ".rstrip(),
+          r"   \ \_______\ ".rstrip(), r"    \|_______|"],
+    "1": ["  _____     ", r" / __  \    ", r"|\/_|\  \   ", r"\|/ \ \  \  ", r"     \ \  \ ",
+          r"      \ \__\ ".rstrip(), r"       \|__|"],
+    "2": ["  _______    ", r" /  ___  \   ", r"/__/|_/  /|  ", r"|__|//  / /  ", r"    /  /_/__ ",
+          r"   |\________\ ".rstrip(), r"    \|_______|"],
+    "3": [" ________    ", r"|\_____  \   ", r"\|____|\ /_  ", r"      \|\  \ ", r"     __\_\  \ ".rstrip(),
+          r"    |\_______\ ".rstrip(), r"    \|_______|"],
+    "4": [" ___   ___    ", r"|\  \ |\  \   ", r"\ \  \\_\  \  ", r" \ \______  \ ", r"  \|_____|\  \ ".rstrip(),
+          r"         \ \__\ ".rstrip(), r"          \|__|"],
+    "5": [" ________    ", r"|\   ____\   ", r"\ \  \___|_  ", r" \ \_____  \ ", r"  \|____|\  \ ".rstrip(),
+          r"    |\_______\ ".rstrip(), r"    \|_______|"],
+    "6": [" ________    ", r"|\   ____\   ", r"\ \  \___|_  ", r" \ \  ___  \ ", r"  \ \  \_\  \ ".rstrip(),
+          r"   \ \_______\ ".rstrip(), r"    \|_______|"],
+    "7": [" ________    ", r"|\_____  \   ", r"\|___/  /|   ", r"    /  / /   ", "   /  / /    ",
+          "  /__/ /     ", "  |__|/      "],
+    "8": [" ________    ", r"|\   __  \   ", r"\ \  \_\  \  ", r" \ \   __  \ ", r"  \ \  \_\  \ ".rstrip(),
+          r"   \ \_______\ ".rstrip(), r"    \|_______|"],
+    "9": [" ________    ", r"|\   __  \   ", r"\ \  \_\  \  ", r" \|____|\  \ ", r"     __\_\  \ ".rstrip(),
+          r"    |\_______\ ".rstrip(), r"    \|_______|"],
+    ":": ["     ", " ___ ", r"|\__\ ".rstrip(), r"\|__|", " ___ ", r"|\__\ ".rstrip(), r"\|__|"],
+    "T": [" _________   ", r"|\___   ___\ ", r"\|___ \  \_| ", r"     \ \  \  ", r"      \ \  \ ",
+          r"       \ \__\ ".rstrip(), r"        \|__|"],
+    "-": ["         ", "         ", " _______ ", r"|\______\ ".rstrip(), r"\|______|", "         ", "         "],
+    " ": ["    "] * 7,
+})
+ALLIGATOR = _texture(_pad({  # FIGlet's "alligator" texture on new digit shapes
+    "0": [" XXXXXXXX ", "XXX    XXX", "XXX    XXX", "XXX    XXX", "XXX    XXX", "XXX    XXX", " XXXXXXXX "],
+    "1": ["  XXX  ", "XXXXX  ", "  XXX  ", "  XXX  ", "  XXX  ", "  XXX  ", "XXXXXXX"],
+    "2": [" XXXXXXXX ", "XXX    XXX", "      XXX ", "    XXX   ", "  XXX     ", " XXX      ", "XXXXXXXXXX"],
+    "3": [" XXXXXXXX ", "XXX    XXX", "       XXX", "   XXXXXX ", "       XXX", "XXX    XXX", " XXXXXXXX "],
+    "4": ["   XXX    ", "  XXX     ", " XXX XXX  ", "XXX  XXX  ", "XXXXXXXXXX", "     XXX  ", "     XXX  "],
+    "5": ["XXXXXXXXXX", "XXX       ", "XXX       ", "XXXXXXXXX ", "       XXX", "XXX    XXX", " XXXXXXXX "],
+    "6": [" XXXXXXXX ", "XXX    XXX", "XXX       ", "XXXXXXXXX ", "XXX    XXX", "XXX    XXX", " XXXXXXXX "],
+    "7": ["XXXXXXXXXX", "XXX    XXX", "      XXX ", "     XXX  ", "    XXX   ", "   XXX    ", "   XXX    "],
+    "8": [" XXXXXXXX ", "XXX    XXX", "XXX    XXX", " XXXXXXXX ", "XXX    XXX", "XXX    XXX", " XXXXXXXX "],
+    "9": [" XXXXXXXX ", "XXX    XXX", "XXX    XXX", " XXXXXXXXX", "       XXX", "XXX    XXX", " XXXXXXXX "],
+    ":": ["   ", "   ", "XXX", "   ", "XXX", "   ", "   "],
+    "T": ["XXXXXXXXXXX", "    XXX    ", "    XXX    ", "    XXX    ", "    XXX    ", "    XXX    ", "    XXX    "],
+    "-": ["       ", "       ", "       ", "XXXXXXX", "       ", "       ", "       "],
+    " ": ["   "] * 7,
+}), [":::", ":+:", "+:+", "+#+", "+#+", "#+#", "###"], {3: {4: ":"}})
+TEXT_FONT = {c: [c] for c in "0123456789:T- "}  # plain characters, one row
+FIGLET = {"ascii": ASCII, "ansi": ANSI, "mini": MINI, "slant": SLANT, "alligator": ALLIGATOR, "3d-ascii": THREED}
+
+
+def _even(glyphs):
+    """Center every digit in the width of the widest, so a changing minute or
+    second never moves the rest of the display (hours are trimmed again)."""
+    w = max(len(glyphs[d][0]) for d in "0123456789")
+    pad = lambda r: " " * ((w - len(r)) // 2) + r + " " * (w - len(r) - (w - len(r)) // 2)
+    return {ch: [pad(r) for r in rows] if ch.isdigit() else rows for ch, rows in glyphs.items()}
+
+
+def _kern(glyphs, space=1):
+    """Columns between glyphs (negative: overlap) that bring the closest pair of
+    digits to space blank columns apart, the same for every pair so the clock
+    doesn't shift as the digits change."""
+    lead = lambda r: len(r) - len(r.lstrip(" "))
+    trail = lambda r: len(r) - len(r.rstrip(" "))
+    chars = [c for c in glyphs if c != " "]
+    return space - min(trail(a) + lead(b) for x in chars for y in chars
+                   for a, b in zip(glyphs[x], glyphs[y]))
+STYLES = ["block", "small", "hash", "shadow", "3d", "smooth", "crt", "dots", "led", "binary",
+          "braille", "sextant", "outline", "double", "neon", "seg", "lcd", "flip", "words",
+          "ascii", "mini", "slant", "ansi", "alligator", "3d-ascii", "text"]
+# s / S skip sextant: its characters are missing from many fonts (-s sextant still works)
+CYCLE = [s for s in STYLES if s != "sextant"]
+FIXED = set(FIGLET) | {"text"}  # styles drawn at one size only
 MAX_SIZE = 8
+EFFECTS = ["none", "gradient", "rainbow"]
 
 
 @functools.lru_cache(maxsize=None)
@@ -254,10 +527,26 @@ def font(style, size=1):
     if style == "double": return _outline(big, DOUBLE), 1, size
     if style == "seg": return _grow(_stretch(SEG_RAW, 2 * size), 2 * (size - 1), _SEG_CONT), 1, size
     if style == "lcd": return _grow(_stretch(LCD_RAW, 2 * size), 2 * (size - 1), _LCD_CONT), 1, size
+    if style == "3d": return _extrude(big), 1, 2 * size - 1
+    if style == "smooth": return _smooth(big), 1, 2 * size
+    if style == "crt": return {c: [r.replace("█", "▀") for r in g] for c, g in big.items()}, 2, 2 * size
+    if style == "binary":
+        g = _dots(_scale(BINARY, size))
+        return {**g, ":": [" " * len(g[":"][0])] * len(g[":"]), " ": [" " * len(g[" "][0])] * len(g[" "])}, 1, 2
+    if style == "sextant": return _sextant(_scale(FINE, size)), 1, size
+    if style == "neon": return _outline(big), 1, size  # the outline, lit by GLOW (see frame)
+    if style == "flip": return _flip(size), 1, 1
+    if style == "words": return _half(_scale({**DIGITS, **LETTERS}, size)), 1, size
+    if style == "text": return TEXT_FONT, 1, 0
+    if style == "ansi":  # digits set tight, as FIGlet does, but a space each side of the colon
+        g = _even(ANSI)
+        return {**g, ":": [f" {r} " for r in g[":"]]}, 1, _kern(ANSI, 0)
+    if style in FIGLET: return _even(FIGLET[style]), 1, _kern(FIGLET[style])
     raise KeyError(style)
 
 
-DIM_CHARS = {"dots": "·", "shadow": "░"}  # characters drawn dim (unlit dots, the shadow)
+# characters drawn dim: unlit dots, shadows, the glow, the flip cards' fold
+DIM_CHARS = {"dots": "·", "binary": "·", "shadow": "░", "3d": "▒", "flip": "╌"}
 X256 = dict(  # 256-color cube indices; ignore the terminal theme's ANSI palette
     cyan=51, green=46, yellow=226, red=196, magenta=201, blue=33, white=231,
     orange=208, pink=213, purple=135, lime=154, teal=37, aqua=87, gold=220,
@@ -285,7 +574,8 @@ NUMPAD = {  # keys 1-9 pick an anchor, laid out like a numeric keypad
 ARROWS = {"UP": (-1, 0), "DOWN": (1, 0), "LEFT": (0, -1), "RIGHT": (0, 1)}
 # text attributes: flags in the low 8 bits, then a has-color bit, then the
 # color as 24-bit RGB above it
-BOLD, DIM, BLINK, TEXT = 1, 2, 4, 8  # TEXT: interface text, not digits
+# TEXT: interface text, not digits. GLOW: on a background tinted with the color (neon)
+BOLD, DIM, BLINK, TEXT, GLOW = 1, 2, 4, 8, 16
 HAS_FG = 1 << 8
 
 
@@ -401,6 +691,11 @@ def most_readable(bg):
     return max((c for c in COLORS if c != bg), key=lambda c: contrast(fg_rgb(c, bg), b))
 
 
+def neon_core(c):
+    """A neon tube's core: its color most of the way to white (dark colors stay)."""
+    return tuple(round(x + (255 - x) * 0.45) for x in c) if luminance(c) > 0.1 else c
+
+
 def text_on(b):
     """White or black, whichever stands out more against RGB b."""
     return (255,) * 3 if contrast((255,) * 3, b) >= contrast((0,) * 3, b) else (0,) * 3
@@ -445,13 +740,16 @@ def _trim(g):
     return [r[ink[0]: ink[-1] + 1] for r in g] if ink else g
 
 
-def render(s, style="block", size=1, mono=False, colon=True):
+def render(s, style="block", size=1, mono=False, colon=True, prev=None):
     """Big-digit rows for s. Unless mono, the hour digits (everything before the
     first ':') are trimmed to their ink, so a 1 doesn't carry blank columns that
     push the clock off its anchor; minutes and seconds keep a fixed width so the
     display doesn't shift every second. colon=False draws the last colon (the
     seconds colon, or the only one in hh:mm) blank, at the same width so
-    nothing moves: the "off" half of a blink."""
+    nothing moves: the "off" half of a blink.
+    prev: for flip, the string shown a moment ago; cards whose digit changed
+    show the new digit's top half over the old one's bottom half, mid-turn.
+    A negative gap overlaps neighboring glyphs (the FIGlet fonts' kerning)."""
     glyphs, xscale, gap = font(style, size)
     height = len(glyphs[" "])
     rows = [""] * height
@@ -459,13 +757,25 @@ def render(s, style="block", size=1, mono=False, colon=True):
     blank = -1 if colon else s.rfind(":")
     for n, ch in enumerate(s):
         g = glyphs.get(ch, glyphs[" "])
+        if prev and n < len(prev) and prev[n] != ch:
+            old = glyphs.get(prev[n], glyphs[" "])
+            if len(old[0]) == len(g[0]):
+                g = g[: height // 2 + 1] + old[height // 2 + 1:]
         if n < hours:
             g = _trim(g)
         if n == blank:  # dots: unlit dots, not a hole in the matrix
             g = [r.replace("●", "·") if style == "dots" else " " * len(r) for r in g]
         for i in range(height):
-            rows[i] += "".join(c * xscale for c in g[i]) + " " * gap
-    return [r[: len(r) - gap] for r in rows]
+            cells = "".join(c * xscale for c in g[i])
+            if n == 0:
+                rows[i] = cells
+            elif gap >= 0:
+                rows[i] += " " * gap + cells
+            else:  # overlap: where both have ink, the earlier glyph wins
+                k = min(-gap, len(rows[i]), len(cells))
+                head, tail = rows[i][: len(rows[i]) - k], rows[i][len(rows[i]) - k:]
+                rows[i] = head + "".join(a if a != " " else b for a, b in zip(tail, cells)) + cells[k:]
+    return rows
 
 
 class Screen:
@@ -584,6 +894,13 @@ class Screen:
         else:
             if fg: codes.append(self.color_code(fg, 38))
             if bg: codes.append(self.color_code(bg, 48))  # every cell gets the background
+        if attr & GLOW and attr & HAS_FG and (self.colors >= 256 or self.truecolor):
+            # neon: the line on a background mixed a little toward its color,
+            # so each tube sits in a soft band (without --bg, a dark terminal is assumed)
+            v = attr >> 9
+            glow, back = (v >> 16 & 255, v >> 8 & 255, v & 255), self.bg or (0, 0, 0)
+            codes.append(self.color_code(neon_core(glow), 38))  # the tube: a paler, hot core
+            codes.append(self.color_code(tuple(round(b + (g - b) * 0.15) for g, b in zip(glow, back)), 48))
         if attr & BOLD: codes.append("1")
         if attr & DIM: codes.append("2")
         if attr & BLINK: codes.append("5")
@@ -633,7 +950,8 @@ def place(grid, lines, anchor):
         dim = dim[0] if dim else ""
         dim_attr = (attr & ~BOLD) | DIM
         for j, ch in enumerate(t[: max(0, w - x - pad)]):
-            grid[y + i][x + pad + j] = (ch, dim_attr if ch in dim else attr)
+            # glow only behind the lines themselves, not the blanks between them
+            grid[y + i][x + pad + j] = (ch, dim_attr if ch in dim else attr if ch != " " else attr & ~GLOW)
 
 
 HELP = [
@@ -642,9 +960,12 @@ HELP = [
     ("r", "random color"),
     ("C / R", "next / random background"),
     ("t", "toggle 12h / 24h"),
+    ("T", "toggle the T- before the countdown"),
+    ("o / O", "show / hide the clock / the countdown"),
     ("f", "toggle hh:mm:ss / hh:mm"),
     ("b", "toggle blinking seconds colon"),
     ("s / S", "next / previous digit style"),
+    ("e", "color effect: none / gradient / rainbow"),
     ("+ / -", "bigger / smaller"),
     ("1-9", "move, like a numpad:"),
     ("", "7 8 9 = top    left / center / right"),
@@ -655,12 +976,43 @@ HELP = [
 ]
 
 
-def help_lines(attr):
+ANCHOR_NAMES = {(0, 0): "top-left", (0, 1): "top", (0, 2): "top-right",
+                (1, 0): "left", (1, 1): "center", (1, 2): "right",
+                (2, 0): "bottom-left", (2, 1): "bottom", (2, 2): "bottom-right"}
+
+
+def color_name(c):
+    return c if isinstance(c, str) else "#%02x%02x%02x" % c
+
+
+def settings(style, size, shown, color, bg, effect, h12, secs, blink, anchor,
+             clock=True, countdown=False, prefix=False):
+    """What the keys have set right now, as (name, value) pairs for the help."""
+    onoff = lambda b: "on" if b else "off"
+    return [("style", style), ("size", f"{shown}" + (f" (of {size})" if shown < size else "")),
+            ("color", color_name(color)), ("background", color_name(bg) if bg else "terminal"),
+            ("effect", effect), ("format", ("12h " if h12 else "24h ") + ("hh:mm:ss" if secs else "hh:mm")),
+            ("blink", onoff(blink)), ("position", ANCHOR_NAMES[anchor]),
+            ("clock", onoff(clock)), ("countdown", onoff(countdown) + (" (T-)" if countdown and prefix else ""))]
+
+
+def help_lines(attr, current=()):
+    """The key list, then a bar with the current settings (current: (name,
+    value) pairs), wrapped to the width of the key list."""
     kw = max(len(k) for k, _ in HELP)
     rows = [(f"{k:<{kw}}  {d}") for k, d in HELP]
     bw = max(len(r) for r in rows)
     lines = [("tclock keys".ljust(bw), attr | TEXT | BOLD), ("", 0)]
     lines += [(r.ljust(bw), attr | TEXT) for r in rows]
+    if current:
+        lines += [("─" * bw, attr | TEXT | DIM)]
+        bar = [""]
+        for name, value in current:
+            item = f"{name} {value}"
+            if bar[-1] and len(bar[-1]) + 3 + len(item) > bw:
+                bar.append("")
+            bar[-1] += (" · " if bar[-1] else "") + item
+        lines += [(b.ljust(bw), attr | TEXT | DIM) for b in bar]
     return lines
 
 
@@ -671,6 +1023,53 @@ def hint(grid, anchor, attr):
         row[j] = (ch, attr | TEXT | DIM)
 
 
+def effect_colors(grid, effect, bg, t):
+    """Recolor the digits in grid (cells with a color that aren't interface
+    text) for an effect. gradient: each block of digit rows fades from the digit
+    color at the top toward the background at the bottom (to 3:1 contrast at
+    most). rainbow: hues sweep across the columns and drift over time."""
+    is_digit = lambda a: a & HAS_FG and not a & TEXT
+    rgb = lambda a: (a >> 25 & 255, a >> 17 & 255, a >> 9 & 255)
+    if effect == "gradient":
+        rows = [y for y, row in enumerate(grid) if any(is_digit(a) for _, a in row)]
+        runs = []
+        for y in rows:  # the clock and the countdown fade separately
+            if runs and y == runs[-1][-1] + 1: runs[-1].append(y)
+            else: runs.append([y])
+        for run in runs:
+            for i, y in enumerate(run):
+                weight = round(1 - 0.65 * i / max(1, len(run) - 1), 2)
+                row = grid[y]
+                for x, (ch, a) in enumerate(row):
+                    if is_digit(a):
+                        fg = rgb(a)
+                        to = bg or ((0, 0, 0) if luminance(fg) > 0.18 else (255, 255, 255))
+                        c = blend_until(fg, to, weight, min(3.0, contrast(fg, to)), False)
+                        row[x] = (ch, (a & 0xFF) | fg_attr(c))
+    elif effect == "rainbow":
+        for x in range(len(grid[0])):
+            hue = round((t / 8 + x / 60) % 1 * 90) / 90  # 90 hues, so the color caches stay small
+            c = rainbow(hue, bg or (0, 0, 0))  # no background: assume a dark terminal
+            for row in grid:
+                ch, a = row[x]
+                if is_digit(a):
+                    row[x] = (ch, (a & 0xFF) | fg_attr(c))
+
+
+@functools.lru_cache(maxsize=None)
+def rainbow(hue, bg):
+    """A bright color of this hue, moved toward white or black until it has 3:1
+    contrast with the background bg (if any)."""
+    c = tuple(round(v * 255) for v in colorsys.hls_to_rgb(hue, 0.55, 1.0))
+    if bg:
+        to = text_on(bg)
+        for i in range(21):
+            m = tuple(round(x + (y - x) * i / 20) for x, y in zip(c, to))
+            if contrast(m, bg) >= 3:
+                return m
+    return c
+
+
 def fmt_clock(now, h12, secs=True):
     """24h: 08:30:00. 12h: 8:30:00 (no leading zero; AM/PM is drawn separately).
     Without secs: 08:30 / 8:30."""
@@ -679,7 +1078,7 @@ def fmt_clock(now, h12, secs=True):
 
 
 def main(scr, spec, color, h12, anchor, simple=False, prefix=False, style="block", size=1,
-         noinput=False, mono=False, secs=True, blink=False, bg=None, only=False):
+         noinput=False, mono=False, secs=True, blink=False, bg=None, only=False, effect="none"):
     scr.bg = bg_rgb(bg) if bg else None
     # c / r pick any color but the background's own
     shown_colors = allowed(bg) if bg else COLORS
@@ -690,13 +1089,15 @@ def main(scr, spec, color, h12, anchor, simple=False, prefix=False, style="block
     show_help = False
     shown = size  # the size actually drawn, after shrinking to fit
     born = time.monotonic()
+    nocount = False  # O hides the countdown (o hides the clock: only)
     while True:
         keys = scr.keys(0.1)  # also paces the loop
         if noinput: keys = []  # ignore every key (read anyway, so none reach the shell); only Ctrl-C quits
         now = datetime.now()
         h, w = scr.size()
         attr = fg_attr(fg_rgb(color, bg))
-        build = lambda sz, pre: frame(now, spec, fixed, h12, simple, pre, style, sz, attr, mono, secs, blink, only)
+        build = lambda sz, pre: frame(now, spec, fixed, h12, simple, pre, style, sz, attr, mono, secs, blink, only,
+                                      nocount)
         fits = lambda ls: max(len(l[0]) for l in ls) <= w - 2 and len(ls) <= h
         for k in keys:
             if k == "ESC" and show_help: show_help = False
@@ -719,13 +1120,19 @@ def main(scr, spec, color, h12, anchor, simple=False, prefix=False, style="block
                 if bg and same_color(color, bg):  # the digits would vanish into it
                     color = most_readable(bg)
             if k == "t": h12 = not h12
+            if k == "T": prefix = not prefix  # T-HH:MM:SS
+            # o / O hide the clock / the countdown, but never both: something stays on screen
+            if k == "o" and (only or (spec and not nocount)): only = not only
+            if k == "O" and spec and (nocount or not only): nocount = not nocount
             if k == "f": secs = not secs
             if k == "b": blink = not blink
-            if k == "s": style = STYLES[(STYLES.index(style) + 1) % len(STYLES)]
-            if k == "S": style = STYLES[(STYLES.index(style) - 1) % len(STYLES)]
+            if k in ("s", "S"):  # from sextant (not in the cycle), s and S go on from braille
+                i = CYCLE.index(style) if style in CYCLE else CYCLE.index("braille")
+                style = CYCLE[(i + (1 if k == "s" else -1)) % len(CYCLE)]
+            if k == "e": effect = EFFECTS[(EFFECTS.index(effect) + 1) % len(EFFECTS)]
             # step from the size on screen (which may be smaller than asked for),
             # and only grow if the next size fits, so the size asked for is the one seen
-            if k in ("+", "="):
+            if k in ("+", "=") and style not in FIXED:  # the FIGlet fonts have one size
                 bigger = min(MAX_SIZE, shown + 1)
                 size = shown = bigger if fits(build(bigger, prefix)) else shown
             if k in ("-", "_"): size = shown = max(1, shown - 1)
@@ -737,7 +1144,9 @@ def main(scr, spec, color, h12, anchor, simple=False, prefix=False, style="block
         attr = fg_attr(fg_rgb(color, bg))  # c / r / C / R may have changed the colors
         grid = [[(" ", 0)] * w for _ in range(h)]
         if show_help:
-            place(grid, help_lines(attr), (1, 1))
+            current = settings(style, size, shown, color, bg, effect, h12, secs, blink, anchor,
+                               not only, bool(spec) and not nocount, prefix)
+            place(grid, help_lines(attr, current), (1, 1))
             scr.draw(grid)
             continue
         # the largest size up to the chosen one that fits; then drop the T- prefix
@@ -747,30 +1156,72 @@ def main(scr, spec, color, h12, anchor, simple=False, prefix=False, style="block
         else:
             lines = build(1, False)
         place(grid, lines, anchor)
+        if effect != "none":
+            effect_colors(grid, effect, scr.bg, time.monotonic())
         if hint_on: hint(grid, anchor, attr)
         scr.draw(grid)
 
 
-def frame(now, spec, fixed, h12, simple, prefix, style, size, attr, mono=False, secs=True,
-          blink=False, only=False):
-    """The display's lines, as (text, attr[, dim chars]) tuples for place().
-    only: just the countdown (and its until line), no clock."""
-    dim = DIM_CHARS.get(style, "")
-    colon = not blink or now.microsecond < 500_000  # blink the seconds colon: on for the first half second
-    big = lambda s: render(s, style, size, mono, colon)
-    lines = [] if only else [(r, attr, dim) for r in big(fmt_clock(now, h12, secs))]
-    if spec is None:  # plain clock, no countdown
-        if h12:  # AM/PM for the current time, right under the clock
-            lines.append((now.strftime("%p"), attr | TEXT | DIM))
-        return lines
+def countdown(now, spec, fixed, h12, secs):
+    """(seconds left, "until 11:30:00" label) for a target."""
     target = next_target(spec, now, fixed)
     if spec[0] == "rel" and target <= now:
         target = now
     left = max(0, int((target - now).total_seconds() + 0.999)) if target > now else 0
+    until = target.strftime(("%-I:%M" if h12 else "%H:%M") + (":%S" if secs else "") + (" %p" if h12 else ""))
+    return left, f"until {until}"
+
+
+def fmt_left(left, h12, secs, prefix):
+    """The countdown as text: 02:59:12, 2:59:12 in 12-hour mode, T-02:59:12 with
+    prefix. hh:mm rounds up, so 00:00 arrives exactly at the target."""
     hh, rem = divmod(left, 3600)
     mm, ss = divmod(rem, 60)
-    until = target.strftime(("%-I:%M" if h12 else "%H:%M") + (":%S" if secs else "") + (" %p" if h12 else ""))
-    until = f"until {until}"
+    if not secs:
+        hh, mm = divmod((left + 59) // 60, 60)
+    s = (f"{hh}" if h12 else f"{hh:02d}") + f":{mm:02d}" + (f":{ss:02d}" if secs else "")
+    return "T-" + s if prefix else s
+
+
+def text_line(now, spec, fixed, h12=False, secs=True, prefix=False, simple=False, only=False):
+    """One plain line for --print: the clock, then the countdown and its target,
+    e.g. "08:30:00  02:59:12 until 11:30:00"."""
+    clock = fmt_clock(now, h12, secs) + (now.strftime(" %p") if h12 else "")
+    if spec is None:
+        return clock
+    left, until = countdown(now, spec, fixed, h12, secs)
+    parts = [] if only else [clock]
+    parts.append(fmt_left(left, h12, secs, prefix) + ("" if simple else f" {until}"))
+    if left == 0 and spec[0] == "rel" and not simple:
+        parts.append("time's up!")
+    return "  ".join(parts)
+
+
+def frame(now, spec, fixed, h12, simple, prefix, style, size, attr, mono=False, secs=True,
+          blink=False, only=False, nocount=False):
+    """The display's lines, as (text, attr[, dim chars]) tuples for place().
+    only: just the countdown (and its until line), no clock.
+    nocount: just the clock, as if there were no target."""
+    if nocount:
+        spec = None
+    dim = DIM_CHARS.get(style, "")
+    if style == "neon":
+        attr |= GLOW
+    colon = not blink or now.microsecond < 500_000  # blink the seconds colon: on for the first half second
+    # flip: for the first quarter second, changed cards are caught mid-turn
+    turning = style == "flip" and now.microsecond < 250_000
+    big = lambda s, before=None: render(s, style, size, mono, colon, before if turning else None)
+    if only:
+        lines = []
+    elif style == "words":  # a word clock: the time in words, the countdown in digits
+        lines = [(r, attr, dim) for line in word_time(now) for r in render(line, style, size, True)]
+    else:
+        lines = [(r, attr, dim) for r in big(fmt_clock(now, h12, secs), fmt_clock(now - timedelta(seconds=1), h12, secs))]
+    if spec is None:  # plain clock, no countdown
+        if h12:  # AM/PM for the current time, right under the clock
+            lines.append((now.strftime("%p"), attr | TEXT | DIM))
+        return lines
+    left, until = countdown(now, spec, fixed, h12, secs)
     if only:
         pass  # the until line goes under the countdown instead
     elif simple:  # just the two clocks, no labels
@@ -780,10 +1231,8 @@ def frame(now, spec, fixed, h12, simple, prefix, style, size, attr, mono=False, 
     else:
         label = f"{now.strftime('%p')} · {until}" if h12 else until  # AM/PM for now, then the target
         lines += [("", 0), (label, attr | TEXT | DIM), ("", 0)]
-    if not secs:  # whole minutes, rounded up, so 00:00 arrives exactly at the target
-        hh, mm = divmod((left + 59) // 60, 60)
-    left_s = (f"{hh}" if h12 else f"{hh:02d}") + f":{mm:02d}" + (f":{ss:02d}" if secs else "")
-    cd = big("T-" + left_s if prefix else left_s)
+    count = lambda left: fmt_left(left, h12, secs, prefix)
+    cd = big(count(left), count(left + 1) if left else None)
     lines += [(r, attr | BOLD, dim) for r in cd]
     if only and not simple:
         lines += [("", 0), (until, attr | TEXT | DIM)]
@@ -792,9 +1241,29 @@ def frame(now, spec, fixed, h12, simple, prefix, style, size, attr, mono=False, 
     return lines
 
 
-def color_error(opt, args):
+def print_lines(spec, h12, secs, prefix, simple, only, watch):
+    """--print: one plain line and exit. --watch: a new line every second (every
+    minute with hh:mm), right after the time changes, until Ctrl-C."""
+    now = datetime.now()
+    # from the whole second, so the countdown ticks with the clock: one line, one step
+    fixed = now.replace(microsecond=0) + spec[1] if spec and spec[0] == "rel" else None
+    try:
+        while True:
+            print(text_line(now, spec, fixed, h12, secs, prefix, simple, only), flush=True)
+            if not watch:
+                return
+            step = 1 if secs else 60 - now.second
+            time.sleep(step - now.microsecond / 1e6 + 0.005)
+            now = datetime.now()
+    except KeyboardInterrupt:
+        pass
+    except BrokenPipeError:  # the reader went away (tclock --watch | head)
+        sys.stderr.close()
+
+
+def color_error(opt, given):
     msg = f"tclock: {opt} takes a color name (see -l), #rrggbb, #rgb or rgb(r, g, b)"
-    if not args:  # nothing after it: most likely an unquoted # that the shell took as a comment
+    if not given:  # nothing after it: most likely an unquoted # that the shell took as a comment
         msg += (f"\n  a # starts a comment in most shells, so quote it ({opt} '#d8ded1')"
                 f" or leave it off ({opt} d8ded1)")
     return msg
@@ -803,14 +1272,16 @@ def color_error(opt, args):
 def cli():
     args, color, h12, target, anchor, simple, prefix = sys.argv[1:], "cyan", False, None, "c", False, False
     style, size, noinput, mono = "block", 1, False, False
-    secs, blink, bg, only = True, False, None, False
+    secs, blink, bg, only, effect = True, False, None, False, "none"
+    output = None  # --print or --watch: plain lines on stdout, no full screen
     picked = False  # True for -c, "random" for -r
     while args:
         a = args.pop(0)
         if a == "-c":
+            given = bool(args)
             color, picked = parse_color(args.pop(0)) if args else None, True
             if color is None:
-                sys.exit(color_error("-c", args))
+                sys.exit(color_error("-c", given))
         elif a in ("-a", "--anchor"):
             if not args: print(__doc__); sys.exit(1)
             anchor = args.pop(0).lower()
@@ -827,10 +1298,16 @@ def cli():
         elif a == "--mono": mono = True
         elif a in ("-b", "--blink"): blink = True
         elif a == "--bg":
+            given = bool(args)
             bg = parse_color(args.pop(0)) if args else None
             if bg is None:
-                sys.exit(color_error("--bg", args))
+                sys.exit(color_error("--bg", given))
         elif a in ("-o", "--countdown-only"): only = True
+        elif a in ("--print", "--watch"): output = a
+        elif a in ("-e", "--effect"):
+            effect = args.pop(0).lower() if args else ""
+            if effect not in EFFECTS:
+                sys.exit(f"tclock: --effect takes {', '.join(EFFECTS)}")
         elif a in ("-f", "--format"):
             fmt = args.pop(0).lower() if args else ""
             if fmt not in ("hh:mm:ss", "hh:mm", "hms", "hm"):
@@ -856,12 +1333,15 @@ def cli():
         # most. A -c is always used as given, even on its own color.
         color = most_readable(bg)
     spec = parse_target(target) if target else None
+    if output:
+        print_lines(spec, h12, secs, prefix, simple, only, output == "--watch")
+        return
     if not (sys.stdin.isatty() and sys.stdout.isatty()):
         sys.exit("tclock: needs a terminal")
     try:
         with Screen() as scr:
             main(scr, spec, color, h12, ANCHORS[anchor], simple, prefix, style, size, noinput, mono,
-                 secs, blink, bg, only)
+                 secs, blink, bg, only, effect)
     except KeyboardInterrupt:  # Ctrl-C: the only way out with --noinput
         pass
 

@@ -69,6 +69,15 @@ def cell(ch, x, y, color):
     if ch == "░":  # light shade: a sparse grid of pixels, like a terminal draws it
         return "".join(f'<rect x="{x + i}" y="{y + j + (i // 2) % 2 * 2}" width="1" height="1" fill="{f}"/>'
                        for i in range(0, CW, 2) for j in range(0, CH, 4))
+    if ch in "◢◣◤◥":  # diagonal half cells: a triangle without one corner
+        tl, tr, bl, br = (x, y), (x + CW, y), (x, y + CH), (x + CW, y + CH)
+        pts = {"◢": (tr, br, bl), "◣": (tl, br, bl), "◤": (tl, tr, bl), "◥": (tl, tr, br)}[ch]
+        return f'<polygon points="{" ".join(f"{num(a)},{num(b)}" for a, b in pts)}" fill="{f}"/>'
+    if 0x1FB00 <= o <= 0x1FB3B or ch in "▌▐":  # sextants: 2x3 blocks
+        n = {"▌": 21, "▐": 42}.get(ch) or o - 0x1FB00 + 1
+        n += (n >= 21 and ch not in "▌▐") + (n >= 41 and ch not in "▌▐")
+        return "".join(f'<rect x="{num(x + CW / 2 * (b % 2))}" y="{num(y + CH / 3 * (b // 2))}" '
+                       f'width="{num(CW / 2)}" height="{num(CH / 3)}" fill="{f}"/>' for b in range(6) if n >> b & 1)
     if ch == "●":
         return dot(f, cx, cy, CW * 0.36)
     if ch == "·":
@@ -81,8 +90,8 @@ def cell(ch, x, y, color):
         return ""
     if 0x2500 <= o <= 0x257F:
         return box(unicodedata.name(ch), x, y, cx, cy, f)
-    return (f'<text x="{cx}" y="{y + CH * 0.78}" fill="{f}" font-family="{FONT}" font-size="{CH * 0.85}" '
-            f'text-anchor="middle">{ch.replace("&", "&amp;").replace("<", "&lt;")}</text>')
+    return (f'<text x="{cx}" y="{y + CH * 0.8}" fill="{f}" font-family="{FONT}" font-size="{CH * 0.95}" '
+            f'font-weight="bold" text-anchor="middle">{ch.replace("&", "&amp;").replace("<", "&lt;")}</text>')
 
 
 def box(name, x, y, cx, cy, f):
@@ -92,8 +101,10 @@ def box(name, x, y, cx, cy, f):
     dirs = "".join(DIRS.get(w, "") for w in words[1:])
     edge = {"u": (cx, y), "d": (cx, y + CH), "l": (x, cy), "r": (x + CW, cy)}
     line = lambda a, b: stroke(f, weight, f"M{num(a[0])} {num(a[1])}L{num(b[0])} {num(b[1])}")
-    if "DASH" in words:  # a dashed vertical, used for the lcd colon
+    if "DASH" in words and "VERTICAL" in words:  # the lcd colon
         return line((cx, y + CH * 0.22), (cx, y + CH * 0.42)) + line((cx, y + CH * 0.58), (cx, y + CH * 0.78))
+    if "DASH" in words:  # the flip cards' fold
+        return line((x + CW * 0.15, cy), (x + CW * 0.4, cy)) + line((x + CW * 0.6, cy), (x + CW * 0.85, cy))
     if "ARC" in words:  # rounded corner
         a, b = (edge[d] for d in dirs)
         return stroke(f, weight, f"M{num(a[0])} {num(a[1])}Q{num(cx)} {num(cy)} {num(b[0])} {num(b[1])}", False)
@@ -124,11 +135,12 @@ def colors_for(fg, bg):
 PATTERNS = {}  # shade color -> <pattern> definition
 
 
-def shade_fill(color):
-    pid = "shade" + hexc(color)[1:]
-    PATTERNS[pid] = (f'<pattern id="{pid}" width="4" height="4" patternUnits="userSpaceOnUse">'
-                     f'<rect width="1" height="1" fill="{hexc(color)}"/><rect x="2" y="2" width="1" height="1" '
-                     f'fill="{hexc(color)}"/></pattern>')
+def shade_fill(color, dense=False):
+    pid = ("medium" if dense else "shade") + hexc(color)[1:]
+    f, n = hexc(color), 2 if dense else 4
+    PATTERNS[pid] = (f'<pattern id="{pid}" width="{n}" height="{n}" patternUnits="userSpaceOnUse">'
+                     f'<rect width="1" height="1" fill="{f}"/><rect x="{n // 2}" y="{n // 2}" width="1" height="1" '
+                     f'fill="{f}"/></pattern>')
     return f"url(#{pid})"
 
 
@@ -144,12 +156,17 @@ def block(lines, x0, y0, width, fg, bg):
         j, y = 0, y0 + i * CH
         while j < len(text):
             ch, x = text[j], x0 + (pad + j) * CW
-            if ch in "█▀▄░":
+            if attr & T.GLOW and ch != " " and not attr & T.TEXT:  # neon: a pale core on a tinted band
+                out.insert(0, f'<rect x="{x}" y="{y}" width="{CW}" height="{CH}" fill="{hexc(blend(digit, bg or TERM_BG, 0.15))}"/>')
+                out.append(cell(ch, x, y, T.neon_core(digit)))
+                j += 1
+                continue
+            if ch in "█▀▄░▒":
                 n = 1
                 while j + n < len(text) and text[j + n] == ch and color(text[j + n]) == color(ch):
                     n += 1
                 top, h = (y + CH / 2, CH / 2) if ch == "▄" else (y, CH / 2 if ch == "▀" else CH)
-                fill = shade_fill(color(ch)) if ch == "░" else hexc(color(ch))
+                fill = shade_fill(color(ch), ch == "▒") if ch in "░▒" else hexc(color(ch))
                 out.append(f'<rect x="{x}" y="{top}" width="{n * CW}" height="{h}" fill="{fill}"/>')
                 j += n
             else:
@@ -172,8 +189,10 @@ def caption(text, x, y, color=(154, 165, 177)):
 
 def styles_svg():
     """Every style showing 12:34, two columns, name under each."""
-    names, cols, gap = T.STYLES, 2, 3
-    tiles = [(n, [(r, T.fg_attr((0, 255, 255)), T.DIM_CHARS.get(n, "")) for r in T.render("12:34", n)]) for n in names]
+    names, cols, gap = T.STYLES, 3, 3
+    lines_for = lambda n: ([r for line in T.word_time(datetime(2026, 1, 1, 12, 34)) for r in T.render(line, n, 1, True)]
+                           if n == "words" else T.render("12:34", n))
+    tiles = [(n, [(r, T.fg_attr((0, 255, 255)), T.DIM_CHARS.get(n, "")) for r in lines_for(n)]) for n in names]
     tw = max(len(l[0][0]) for _, l in tiles) + 6
     th = max(len(l) for _, l in tiles) + gap
     rows = -(-len(tiles) // cols)
@@ -184,7 +203,7 @@ def styles_svg():
         x0, y0 = col * tw * CW, (row * th + 1) * CH + (th - gap - len(lines)) * CH // 2
         body.append(block(lines, x0, y0, tw, (0, 255, 255), None))
         body.append(caption(f"-s {name}", x0 + tw * CW / 2, (row * th + th) * CH - 2))
-    return svg(W, H, "\n".join(body), "tclock's eleven digit styles, each showing 12:34")
+    return svg(W, H, "\n".join(body), f"tclock's {len(names)} digit styles, each showing 12:34")
 
 
 def colors_svg():
