@@ -7,6 +7,27 @@ it. Run it with no arguments for just the clock.
 
 ![tclock showing the time 08:30:00 with a 03:00:00 countdown to 11:30:00](docs/demo.svg)
 
+## A look
+
+![tclock's background effects running: gradient, flow, rainbow, matrix, tubes, stars, fire and dvd](docs/backgrounds.gif)
+
+Eight animated backgrounds, from gradients to falling code and fire
+(`-B`, see [Background effects](#background-effects)).
+
+![tclock's 27 digit styles, each showing 12:34](docs/styles.svg)
+
+27 digit styles, from block and braille to split-flap cards, a word clock
+and FIGlet fonts (`-s`, see [Styles](#styles)).
+
+![tclock's color effects running: gradient and rainbow on the block, 3d and smooth styles](docs/effects.gif)
+
+Color effects on the digits (`-e`, see [Effects](#effects)).
+
+![Six tclock examples: cyan outline digits on a dark terminal, white dots on red, orange shadow digits on navy, black double-line digits on white, yellow lcd digits on purple, and a lavender braille countdown on indigo](docs/colors.svg)
+
+Any color for the digits and the background, kept readable together
+(`-c` and `--bg`, see [Colors](#colors)).
+
 ## Install
 
 Requires Python 3 (standard library only) on macOS or Linux, and a terminal
@@ -203,8 +224,6 @@ the "? help" reminder shows in the top-left corner instead of the bottom-left.
   size on screen.
 
 ## Styles
-
-![tclock's 27 digit styles, each showing 12:34](docs/styles.svg)
 
 `-s` picks how the digits are drawn. While tclock runs, `s` steps to the next
 style and `S` (Shift-s) to the previous one. `--styles` lists them.
@@ -441,8 +460,6 @@ best in fonts that draw them at full cell width.
 
 ## Colors
 
-![Six tclock examples: cyan outline digits on a dark terminal, white dots on red, orange shadow digits on navy, black double-line digits on white, yellow lcd digits on purple, and a lavender braille countdown on indigo](docs/colors.svg)
-
 23 colors are available: `cyan green yellow red magenta blue white orange pink
 purple lime teal aqua gold coral salmon sky mint lavender indigo brown gray
 black`.
@@ -470,8 +487,6 @@ gave a hex color.
 
 ### Effects
 
-![tclock's color effects running: gradient and rainbow on the block, 3d and smooth styles](docs/effects.gif)
-
 `-e` (or `e` while running) adds a color effect to the digits:
 
 - `gradient`: each block of digits fades from the digit color at the top
@@ -486,8 +501,6 @@ Labels and the help keep the plain digit color. Effects look smoothest on a
 24-bit color terminal; on 256 colors the shades come in steps.
 
 ### Background effects
-
-![tclock's background effects running: gradient, flow, rainbow, matrix, tubes, stars, fire and dvd](docs/backgrounds.gif)
 
 `-B` (or `B` while running) adds an effect behind or around the clock:
 
