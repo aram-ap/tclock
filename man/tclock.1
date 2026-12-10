@@ -3,10 +3,10 @@
 tclock \- terminal clock with an optional countdown to a target time
 .SH SYNOPSIS
 .B tclock
-[\fB\-12\fR|\fB\-24\fR] [\fB\-c\fR \fICOLOR\fR|\fB\-r\fR] [\fB\-a\fR \fIANCHOR\fR] [\fB\-\-simple\fR] [\fB\-T\fR] [\fITARGET\fR]
+[\fB\-12\fR|\fB\-24\fR] [\fB\-c\fR \fICOLOR\fR|\fB\-r\fR] [\fB\-s\fR \fISTYLE\fR] [\fB\-z\fR \fISIZE\fR] [\fB\-a\fR \fIANCHOR\fR] [\fB\-\-simple\fR] [\fB\-\-noinput\fR] [\fB\-T\fR] [\fITARGET\fR]
 .br
 .B tclock
-\fB\-l\fR | \fB\-h\fR | \fB\-v\fR
+\fB\-l\fR | \fB\-\-styles\fR | \fB\-h\fR | \fB\-v\fR
 .SH DESCRIPTION
 .B tclock
 displays the current time in large block digits, in the style of
@@ -70,6 +70,22 @@ Set the display color. The default is
 See
 .BR \-l .
 .TP
+.BI \-s ", " \-\-style " STYLE"
+Choose how the digits are drawn. The default is
+.BR block .
+See
+.BR STYLES .
+.TP
+.BI \-z ", " \-\-size " SIZE"
+Draw the digits at
+.I SIZE
+times their normal size, from 1 (the default) to 8. If that does not fit the
+terminal, the largest size that fits is used instead. The
+.B +
+and
+.B \-
+keys change it while running.
+.TP
 .BI \-a ", " \-\-anchor " ANCHOR"
 Position the display on a 3x3 grid. The default is
 .B c
@@ -87,6 +103,13 @@ and
 .B \-a
 as usual.
 .TP
+.B \-\-noinput
+Ignore the keyboard. None of the keys under
+.B KEYS
+work, including
+.BR q ,
+and there is no help screen or "? help" reminder. Quit with Ctrl-C.
+.TP
 .BR \-T ", " \-\-use\-t
 Draw the countdown as T\-HH:MM:SS, with a T\- prefix. Without this option it is plain HH:MM:SS. In a terminal too narrow for the prefix (under about 70 columns) the T\- is left off.
 .TP
@@ -98,12 +121,17 @@ overrides it.
 .B \-l
 List the available color names and exit.
 .TP
+.B \-\-styles
+List the available digit styles and exit.
+.TP
 .B \-h, \-\-help
 Print usage and exit.
 .TP
 .B \-v, \-\-version
 Print the version and exit.
 .SH KEYS
+None of these work with
+.BR \-\-noinput .
 .TP
 .B ?
 Show or hide a list of all the keys. For the first 5 seconds after startup a dim "? help" reminder is shown in the bottom-left corner.
@@ -120,9 +148,25 @@ Switch to a random color (never the current one, and never black).
 .B t
 Toggle between 12-hour and 24-hour display.
 .TP
+.B s
+Step to the next digit style.
+.TP
+.B S
+Step to the previous digit style.
+.TP
+.BR + " / " \-
+Make the digits bigger or smaller, stepping from the size on screen.
+.B =
+and
+.B _
+work too, so Shift is not needed.
+.TP
 .B 1\-9
 Move the display to one of the nine anchors, laid out like a numeric keypad:
 7 is top-left, 5 is center and 3 is bottom-right.
+.TP
+.B Arrow keys
+Move the display one step across the same grid, stopping at the edges.
 .SH ANCHORS
 The display can sit at any of nine points on the terminal. Each has a short
 name and long aliases:
@@ -133,8 +177,43 @@ ml  left          c   center (default)     mr  right
 bl  bottom-left   bc  bottom               br  bottom-right
 .fi
 .PP
-The same grid is on the number keys while running (7 8 9 / 4 5 6 / 1 2 3).
+The same grid is on the number keys while running (7 8 9 / 4 5 6 / 1 2 3),
+and the arrow keys move one step across it.
 The display keeps a one-cell margin from the terminal edge.
+.SH STYLES
+.TP
+.B block
+Big full-block digits, five rows tall. The default.
+.TP
+.B small
+The same shapes in half blocks, three rows tall.
+.TP
+.B hash
+The block shapes drawn with #, plain ASCII.
+.TP
+.B shadow
+The block shapes with a dim, light-shade drop shadow.
+.TP
+.B dots
+A dot-matrix display: lit dots on a grid of dim, unlit ones.
+.TP
+.B led
+The same dot matrix with only the lit dots.
+.TP
+.B braille
+Smoother, finer digits drawn with braille dots, three rows tall.
+.TP
+.B outline
+The block shapes traced with rounded box-drawing lines, six rows tall.
+.TP
+.B double
+The same outline in double box-drawing lines.
+.TP
+.B seg
+Seven-segment digits drawn with _ and |, plain ASCII.
+.TP
+.B lcd
+Seven-segment digits drawn with heavy box-drawing lines.
 .SH COLORS
 Colors are fixed 256-color palette entries, so the terminal theme does not
 change them. On terminals with fewer than 256 colors, tclock falls back to the
@@ -154,6 +233,9 @@ tclock \-\-simple \-12
 tclock \-T 11:30am
 tclock \-a br \-12 \-c orange 17:00
 tclock +25m
+tclock \-s lcd 11:30am
+tclock \-z 3 \-\-simple
+tclock \-\-noinput \-a tr
 tclock +2d
 tclock \-\-simple \-01:30:00
 .fi

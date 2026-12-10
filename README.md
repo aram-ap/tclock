@@ -91,8 +91,8 @@ This installs the script to `$PREFIX/bin` and the man page to
 ## Usage
 
 ```
-tclock [-12|-24] [-c COLOR|-r] [-a ANCHOR] [--simple] [-T] [TARGET]
-tclock -l | -h | -v
+tclock [-12|-24] [-c COLOR|-r] [-s STYLE] [-z SIZE] [-a ANCHOR] [--simple] [--noinput] [-T] [TARGET]
+tclock -l | --styles | -h | -v
 ```
 
 | Target (optional) | Meaning                                  |
@@ -109,14 +109,18 @@ tclock -l | -h | -v
 | `-24`      | 24-hour display (the default)                   |
 | `-c COLOR` | color name (default `cyan`)                     |
 | `-r`       | start with a random color (a later `-c` overrides it) |
+| `-s STYLE` | digit style, see [Styles](#styles) (default `block`) |
+| `-z SIZE`, `--size SIZE` | digit size from 1 (the default) to 8; shrinks to fit the terminal |
 | `-a ANCHOR`| screen position, see below (default `c`)       |
 | `--simple` | no extras: just the clock, plus the countdown if you give a target. No `until` label, `? help` reminder or "time's up!" |
+| `--noinput` | ignore the keyboard: no keys work and there's no `?` help or reminder. Quit with Ctrl-C. Handy for a clock in a status pane or on a shared screen |
 | `-T`, `--use-t` | draw the countdown as `T-HH:MM:SS` (default is plain `HH:MM:SS`) |
 | `-l`       | list color names and exit                       |
+| `--styles` | list digit styles and exit                      |
 | `-h`       | show help                                       |
 | `-v`       | show version                                    |
 
-Keys while running: `?` shows all the keys (a "? help" reminder shows for the first 5 seconds), `q` (or Esc) quits, `c` cycles colors, `r` picks a random color, `t` toggles 12h/24h, and `1`-`9` move the display (laid out like a numpad).
+Keys while running: `?` shows all the keys (a "? help" reminder shows for the first 5 seconds), `q` (or Esc) quits, `c` cycles colors, `r` picks a random color, `t` toggles 12h/24h, `s` and `S` step to the next and previous digit style, `+` and `-` make the digits bigger or smaller (`=` and `_` work too), `1`-`9` move the display (laid out like a numpad), and the arrow keys move it one step at a time.
 
 ### Examples
 
@@ -129,6 +133,9 @@ tclock -T 11:30am           # countdown as T-03:00:00 instead of 03:00:00
 tclock -a br                # clock in the bottom-right corner
 tclock -12 -c orange 17:00  # 12-hour clock, orange, count down to 5pm
 tclock +25m                 # pomodoro-style timer
+tclock -s lcd 11:30am       # box-drawing seven-segment digits
+tclock -z 3 --simple        # big digits, shrunk if the terminal is too small
+tclock --noinput -a tr      # unattended clock in a pane: keys ignored, Ctrl-C quits
 tclock +2d                  # two days, shown as 48:00:00
 tclock -r --simple -01:30:00  # random color, 1h30m timer
 ```
@@ -136,8 +143,8 @@ tclock -r --simple -01:30:00  # random color, 1h30m timer
 ### Anchors
 
 The display can sit at any of nine points on the screen. `-a` takes the short
-name or a long alias, and the number keys move it while it runs (laid out like
-a numeric keypad):
+name or a long alias. While it runs, the number keys jump straight to a spot
+(laid out like a numeric keypad) and the arrow keys move it one step at a time:
 
 | `-a` name | key | position     | `-a` name | key | position     | `-a` name | key | position     |
 | --------- | --- | ------------ | --------- | --- | ------------ | --------- | --- | ------------ |
@@ -156,6 +163,100 @@ Long aliases also work, e.g. `-a top-left`, `-a bottom`, `-a center`.
   same time tomorrow.
 - A relative target (`+25m`) stops at `00:00:00` and shows "time's up!".
 - The display is centered by default and redraws on resize.
+- If the chosen size doesn't fit the terminal, tclock draws the largest size
+  that does, and goes back up when the window grows. `+` and `-` step from the
+  size on screen.
+
+## Styles
+
+`-s` picks how the digits are drawn. While tclock runs, `s` steps to the next
+style and `S` (Shift-s) to the previous one. `--styles` lists them.
+
+| Style     | Looks like                                                   |
+| --------- | ------------------------------------------------------------ |
+| `block`   | big full-block digits, 5 rows tall (default)                 |
+| `small`   | the same shapes in half blocks, 3 rows tall                  |
+| `hash`    | the block shapes drawn with `#`, plain ASCII                 |
+| `shadow`  | the block shapes with a dim `░` drop shadow                  |
+| `dots`    | a dot-matrix display: lit `●` dots on a grid of dim `·` ones |
+| `led`     | the same dot matrix with only the lit dots                   |
+| `braille` | smoother, finer digits in braille dots, 3 rows tall          |
+| `outline` | the block shapes traced with rounded box-drawing lines       |
+| `double`  | the same outline in double lines (`╔═╗`)                     |
+| `seg`     | seven-segment digits from `_` and `\|`, plain ASCII          |
+| `lcd`     | seven-segment digits from heavy box-drawing lines            |
+
+```
+small
+    ██  ▄▄  ▀▀▀▀██  ▀▀▀▀██
+    ██  ▄▄  ██▀▀▀▀  ▀▀▀▀██
+    ▀▀      ▀▀▀▀▀▀  ▀▀▀▀▀▀
+
+hash
+    ##      ######  ######
+    ##  ##      ##      ##
+    ##      ######  ######
+    ##  ##  ##          ##
+    ##      ######  ######
+
+shadow
+    ██      ██████  ██████
+    ██░ ██   ░░░██░  ░░░██░
+    ██░  ░░ ██████░ ██████░
+    ██░ ██  ██░░░░░  ░░░██░
+    ██░  ░░ ██████  ██████░
+     ░░      ░░░░░░  ░░░░░░
+
+dots
+· · ●  ·  ● ● ●  ● ● ●
+· · ●  ●  · · ●  · · ●
+· · ●  ·  ● ● ●  ● ● ●
+· · ●  ●  ● · ·  · · ●
+· · ●  ·  ● ● ●  ● ● ●
+
+led
+    ●     ● ● ●  ● ● ●
+    ●  ●      ●      ●
+    ●     ● ● ●  ● ● ●
+    ●  ●  ●          ●
+    ●     ● ● ●  ● ● ●
+
+braille
+⠠⢾⡇  ⣤ ⠾⠛⠛⣷ ⠾⠛⠛⣷
+ ⢸⡇    ⣠⡶⠞⠋  ⠶⠶⣏
+⢠⣼⣧⡄ ⠛ ⣿⣤⣤⣤ ⢶⣤⣤⡿
+
+outline
+    ╭─╮     ╭─────╮ ╭─────╮
+    │ │ ╭─╮ ╰───╮ │ ╰───╮ │
+    │ │ ╰─╯ ╭───╯ │ ╭───╯ │
+    │ │ ╭─╮ │ ╭───╯ ╰───╮ │
+    │ │ ╰─╯ │ ╰───╮ ╭───╯ │
+    ╰─╯     ╰─────╯ ╰─────╯
+
+double
+    ╔═╗     ╔═════╗ ╔═════╗
+    ║ ║ ╔═╗ ╚═══╗ ║ ╚═══╗ ║
+    ║ ║ ╚═╝ ╔═══╝ ║ ╔═══╝ ║
+    ║ ║ ╔═╗ ║ ╔═══╝ ╚═══╗ ║
+    ║ ║ ╚═╝ ║ ╚═══╗ ╔═══╝ ║
+    ╚═╝     ╚═════╝ ╚═════╝
+
+seg
+        __   __
+   | .  __|  __|
+   | . |__   __|
+
+lcd
+   ╻   ╺━━┓ ╺━━┓
+   ┃ ╏ ┏━━┛  ━━┫
+   ╹   ┗━━╸ ╺━━┛
+```
+
+If your terminal's font draws box-drawing characters with gaps, try `block`,
+`small`, `shadow` or `hash`. `hash` and `seg` need nothing beyond ASCII.
+`braille` and `dots` depend on the font having those characters, and look
+best in fonts that draw them at full cell width.
 
 ## Colors
 
