@@ -3,7 +3,8 @@
 
 usage: tclock [-12|-24] [-f FORMAT] [-b] [-c COLOR|-r] [--bg COLOR] [-e EFFECT] [-s STYLE]
               [-z SIZE] [-a ANCHOR] [-o] [--simple] [--noinput] [--mono] [-T] [TARGET]
-       tclock --print | --watch [-12|-24] [-f FORMAT] [-o] [--simple] [-T] [TARGET]
+       tclock --print | --watch [-12|-24] [-f FORMAT] [-o] [--simple] [-T]
+              [-s STYLE [-z SIZE] [-c COLOR|-r] [--bg COLOR] [-e EFFECT]] [TARGET]
   e.g. tclock 11:30am | tclock 17:00 | tclock +90m | tclock -f hh:mm -b
   TARGET  optional; without it, just the clock is shown.
           HH:MM, HH:MM:SS, 11:30am/pm; or relative: +90m, +1h30m, +45s, +2d
@@ -42,7 +43,9 @@ usage: tclock [-12|-24] [-f FORMAT] [-b] [-c COLOR|-r] [--bg COLOR] [-e EFFECT] 
   --mono  fixed-width hour digits, the old behavior; by default hour digits
           are trimmed to their ink, so a leading 1 doesn't leave a blank gap
   --print  print the time (and countdown) as one plain line and exit, for
-           status bars and scripts; no terminal needed
+           status bars and scripts; no terminal needed. With -s, in that style
+           instead (with -z, -c, --bg and -e; white unless -c is given, and
+           colored only on a terminal)
   --watch  the same, a new line every second (every minute with -f hh:mm)
   -o      show only the countdown, not the clock (needs TARGET;
           long form: --countdown-only)
@@ -1296,17 +1299,18 @@ def text_line(now, spec, fixed, h12=False, secs=True, prefix=False, simple=False
 
 
 def frame(now, spec, fixed, h12, simple, prefix, style, size, attr, mono=False, secs=True,
-          blink=False, only=False, nocount=False):
+          blink=False, only=False, nocount=False, still=False):
     """The display's lines, as (text, attr[, dim chars]) tuples for place().
     only: just the countdown (and its until line), no clock.
-    nocount: just the clock, as if there were no target."""
+    nocount: just the clock, as if there were no target.
+    still: no mid-turn flip cards (for --print, which draws one moment)."""
     if nocount:
         spec = None
     dim = DIM_CHARS.get(style, "")
     digits = attr
     colon = not blink or now.microsecond < 500_000  # blink the seconds colon: on for the first half second
     # flip: for the first quarter second, changed cards are caught mid-turn
-    turning = style == "flip" and now.microsecond < 250_000
+    turning = style == "flip" and now.microsecond < 250_000 and not still
     big = lambda s, before=None: render(s, style, size, mono, colon, before if turning else None)
     if only:
         lines = []
@@ -1338,15 +1342,61 @@ def frame(now, spec, fixed, h12, simple, prefix, style, size, attr, mono=False, 
     return lines
 
 
-def print_lines(spec, h12, secs, prefix, simple, only, watch):
-    """--print: one plain line and exit. --watch: a new line every second (every
-    minute with hh:mm), right after the time changes, until Ctrl-C."""
+def styled_text(lines, color, bg, effect, colored):
+    """frame() lines drawn as text for --print with a style: in color through
+    the same escape codes as the full screen when colored, else plain."""
+    if not colored:  # no color to tell 3d's side faces apart: draw them shaded
+        lines = [(t.replace(SIDE, "▓"), *rest) for t, *rest in lines]
+    width = max(len(line[0]) for line in lines)
+    grid = [[(" ", 0)] * width for _ in lines]
+    place(grid, lines, (0, 1))  # centered in a block exactly as wide: no margin
+    if not colored:
+        return "\n".join("".join(ch for ch, _ in row).rstrip() for row in grid)
+    scr = Screen.__new__(Screen)  # only its color codes: no terminal setup
+    scr.bg, scr.truecolor = (bg_rgb(bg) if bg else None), os.environ.get("COLORTERM", "").lower() in ("truecolor", "24bit")
+    scr.colors = Screen._colors()
+    if effect != "none":
+        effect_colors(grid, effect, scr.bg, time.monotonic())
+    out = []
+    for row in grid:
+        if not scr.bg:  # no background to fill: trailing blanks can go
+            while row and row[-1][0] == " ": row = row[:-1]
+        s, last = "", None
+        for ch, a in row:
+            if a != last:
+                s, last = s + scr.sgr(a), a
+            s += ch
+        out.append(s + "\x1b[0m")
+    return "\n".join(out)
+
+
+def print_lines(spec, h12, secs, prefix, simple, only, watch, style=None, size=1, color="cyan",
+                bg=None, effect="none", mono=False):
+    """--print: the time once and exit. --watch: again every second (every minute
+    with hh:mm), right after the time changes, until Ctrl-C. Plain, it is one
+    line; with a style, the big digits, redrawn in place on a terminal and
+    separated by a blank line when piped."""
     now = datetime.now()
     # from the whole second, so the countdown ticks with the clock: one line, one step
     fixed = now.replace(microsecond=0) + spec[1] if spec and spec[0] == "rel" else None
+    tty = sys.stdout.isatty()
+    colored = tty and "NO_COLOR" not in os.environ
+    attr = fg_attr(fg_rgb(color, bg)) if colored else 0
+    drawn = 0  # rows of the last block drawn, to move back over on a terminal
     try:
         while True:
-            print(text_line(now, spec, fixed, h12, secs, prefix, simple, only), flush=True)
+            if style is None:
+                print(text_line(now, spec, fixed, h12, secs, prefix, simple, only), flush=True)
+            else:
+                lines = frame(now, spec, fixed, h12, simple, prefix, style, size, attr, mono, secs,
+                              only=only, still=True)
+                block = styled_text(lines, color, bg, effect, colored)
+                if drawn and tty:
+                    sys.stdout.write(f"\x1b[{drawn}F\x1b[J")  # back to the block's top, clear below
+                elif drawn:
+                    sys.stdout.write("\n")
+                print(block, flush=True)
+                drawn = block.count("\n") + 1
             if not watch:
                 return
             step = 1 if secs else 60 - now.second
@@ -1369,6 +1419,7 @@ def color_error(opt, given):
 def cli():
     args, color, h12, target, anchor, simple, prefix = sys.argv[1:], "cyan", False, None, "c", False, False
     style, size, noinput, mono = "block", 1, False, False
+    style_set = False  # -s given: --print and --watch draw in that style
     secs, blink, bg, only, effect = True, False, None, False, "none"
     output = None  # --print or --watch: plain lines on stdout, no full screen
     picked = False  # True for -c, "random" for -r
@@ -1384,7 +1435,7 @@ def cli():
             anchor = args.pop(0).lower()
         elif a in ("-s", "--style"):
             if not args: print(__doc__); sys.exit(1)
-            style = args.pop(0).lower()
+            style, style_set = args.pop(0).lower(), True
         elif a == "--styles": print(*STYLES); sys.exit()
         elif a in ("-z", "--size"):
             if not args or not args[0].isdigit() or not 1 <= int(args[0]) <= MAX_SIZE:
@@ -1431,7 +1482,12 @@ def cli():
         color = most_readable(bg)
     spec = parse_target(target) if target else None
     if output:
-        print_lines(spec, h12, secs, prefix, simple, only, output == "--watch")
+        if not picked:  # printed in a style, the digits are white unless -c says otherwise
+            color = most_readable(bg) if bg and same_color("white", bg) else "white"
+        elif picked == "random":
+            color = random.choice([c for c in COLORS if not (bg and same_color(c, bg))])
+        print_lines(spec, h12, secs, prefix, simple, only, output == "--watch",
+                    style if style_set and style != "text" else None, size, color, bg, effect, mono)
         return
     if not (sys.stdin.isatty() and sys.stdout.isatty()):
         sys.exit("tclock: needs a terminal")

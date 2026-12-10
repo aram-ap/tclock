@@ -6,7 +6,7 @@ tclock \- terminal clock with an optional countdown to a target time
 [\fB\-12\fR|\fB\-24\fR] [\fB\-f\fR \fIFORMAT\fR] [\fB\-b\fR] [\fB\-c\fR \fICOLOR\fR|\fB\-r\fR] [\fB\-\-bg\fR \fICOLOR\fR] [\fB\-e\fR \fIEFFECT\fR] [\fB\-s\fR \fISTYLE\fR] [\fB\-z\fR \fISIZE\fR] [\fB\-a\fR \fIANCHOR\fR] [\fB\-o\fR] [\fB\-\-simple\fR] [\fB\-\-noinput\fR] [\fB\-\-mono\fR] [\fB\-T\fR] [\fITARGET\fR]
 .br
 .B tclock
-\fB\-\-print\fR | \fB\-\-watch\fR [\fB\-12\fR|\fB\-24\fR] [\fB\-f\fR \fIFORMAT\fR] [\fB\-o\fR] [\fB\-\-simple\fR] [\fB\-T\fR] [\fITARGET\fR]
+\fB\-\-print\fR | \fB\-\-watch\fR [\fB\-12\fR|\fB\-24\fR] [\fB\-f\fR \fIFORMAT\fR] [\fB\-o\fR] [\fB\-\-simple\fR] [\fB\-T\fR] [\fB\-s\fR \fISTYLE\fR [\fB\-z\fR \fISIZE\fR] [\fB\-c\fR \fICOLOR\fR|\fB\-r\fR] [\fB\-\-bg\fR \fICOLOR\fR] [\fB\-e\fR \fIEFFECT\fR]] [\fITARGET\fR]
 .br
 .B tclock
 \fB\-l\fR | \fB\-\-styles\fR | \fB\-h\fR | \fB\-v\fR
@@ -183,13 +183,30 @@ bars and scripts. Only
 and
 .B \-T
 apply.
+With
+.BR \-s ,
+print the big digits in that style instead, also using
+.BR \-z ,
+.BR \-c ,
+.BR \-r ,
+.B \-\-bg
+and
+.BR \-e .
+They are white unless
+.B \-c
+is given, and colored only when the output is a terminal and
+.B NO_COLOR
+is not set.
 .TP
 .B \-\-watch
 Like
 .BR \-\-print ,
 but print a new line every second (every minute with
 .BR "\-f hh:mm" )
-until interrupted.
+until interrupted. With
+.BR \-s ,
+the digits are redrawn in place on a terminal, and separated by a blank
+line when piped.
 .TP
 .B \-l
 List the available color names and exit.
@@ -479,6 +496,7 @@ tclock \-\-simple \-01:30:00
 tclock \-s text \-e rainbow
 tclock \-\-print \-o 17:00
 tclock \-\-watch \-f hh:mm
+tclock \-\-print \-s blocks
 .fi
 .SH SEE ALSO
 .BR tty\-clock (1)

@@ -93,7 +93,8 @@ This installs the script to `$PREFIX/bin` and the man page to
 ```
 tclock [-12|-24] [-f FORMAT] [-b] [-c COLOR|-r] [--bg COLOR] [-e EFFECT] [-s STYLE]
        [-z SIZE] [-a ANCHOR] [-o] [--simple] [--noinput] [--mono] [-T] [TARGET]
-tclock --print | --watch [-12|-24] [-f FORMAT] [-o] [--simple] [-T] [TARGET]
+tclock --print | --watch [-12|-24] [-f FORMAT] [-o] [--simple] [-T]
+                         [-s STYLE [-z SIZE] [-c COLOR|-r] [--bg COLOR] [-e EFFECT]] [TARGET]
 tclock -l | --styles | -h | -v
 ```
 
@@ -123,8 +124,8 @@ tclock -l | --styles | -h | -v
 | `--noinput` | ignore the keyboard: no keys work and there's no `?` help or reminder. Quit with Ctrl-C. Handy for a clock in a status pane or on a shared screen |
 | `--mono`   | give hour digits a fixed width (the old behavior). By default they're trimmed to their ink, so a leading `1` doesn't leave a blank gap that pushes the clock off its anchor |
 | `-T`, `--use-t` | draw the countdown as `T-HH:MM:SS` (default is plain `HH:MM:SS`) |
-| `--print` | print the time, and the countdown if you give a target, as one plain line and exit: `08:30:00  02:59:12 until 11:30:00`. Works without a terminal, for status bars and scripts. Uses `-12`, `-f`, `-o`, `--simple` and `-T`; other options are ignored |
-| `--watch` | like `--print`, but a new line every second (every minute with `-f hh:mm`) until Ctrl-C |
+| `--print` | print the time, and the countdown if you give a target, as one plain line and exit: `08:30:00  02:59:12 until 11:30:00`. Works without a terminal, for status bars and scripts. Uses `-12`, `-f`, `-o`, `--simple` and `-T`. With `-s`, it draws the big digits in that style instead, using `-z`, `-c`, `-r`, `--bg` and `-e` too: white unless you give `-c`, and in color only when printing to a terminal (or plain if `NO_COLOR` is set) |
+| `--watch` | like `--print`, but a new line every second (every minute with `-f hh:mm`) until Ctrl-C. With `-s`, the digits are redrawn in place on a terminal, and separated by a blank line when piped |
 | `-l`       | list color names and exit                       |
 | `--styles` | list digit styles and exit                      |
 | `-h`       | show help                                       |
@@ -154,6 +155,7 @@ tclock -r --simple -01:30:00  # random color, 1h30m timer
 tclock -s text -e rainbow   # the time as plain characters, in moving colors
 tclock --print -o 17:00     # one line for a script: 08:29:12 until 17:00:00
 tclock --watch -f hh:mm     # a line every minute, for a status bar
+tclock --print -s blocks    # the time in big digits, printed once into the scrollback
 ```
 
 ### Anchors
@@ -232,7 +234,7 @@ second never moves the rest of the display.
 
 The six FIGlet styles, `blocks` and `text` are drawn at one size; `+` and `-` don't
 change them. For plain text outside the full-screen display (a status bar, a
-script), see `--print` and `--watch`.
+script), see `--print` and `--watch`, which also print any style with `-s`.
 
 ```
 small
