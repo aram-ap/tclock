@@ -1,0 +1,85 @@
+.TH TCLOCK 1 "December 2026" "tclock" "User Commands"
+.SH NAME
+tclock \- terminal clock with a countdown to a target time
+.SH SYNOPSIS
+.B tclock
+[\fB\-t\fR] [\fB\-c\fR \fICOLOR\fR] \fITARGET\fR
+.br
+.B tclock
+\fB\-l\fR | \fB\-h\fR
+.SH DESCRIPTION
+.B tclock
+displays the current time in large block digits, in the style of
+.BR tty\-clock (1) ,
+and underneath it a second set of digits counting down to
+.IR TARGET .
+For example, at 8:30am,
+.B tclock 11:30am
+shows 08:30:00 above 03:00:00.
+.PP
+When an absolute
+.I TARGET
+has already passed today, the countdown aims for the same time tomorrow.
+A relative target stops at 00:00:00 and shows "time's up!".
+.SH TARGET FORMATS
+.TP
+.I HH:MM
+24-hour time, e.g.
+.BR 17:00 .
+.TP
+.I HH:MM:SS
+24-hour time with seconds.
+.TP
+.IR H[:MM][:SS] am | pm
+12-hour time, e.g.
+.B 11:30am
+or
+.BR 5pm .
+.TP
+.BI + NhNmNs
+Time from now. Any part may be omitted, e.g.
+.BR +90m ,
+.BR +1h30m ,
+.BR +45s .
+.SH OPTIONS
+.TP
+.B \-t
+Show the current time in 12-hour format.
+.TP
+.BI \-c " COLOR"
+Set the display color. The default is
+.BR cyan .
+See
+.BR \-l .
+.TP
+.B \-l
+List the available color names and exit.
+.TP
+.B \-h, \-\-help
+Print usage and exit.
+.SH KEYS
+.TP
+.B q
+Quit (Esc also works).
+.TP
+.B c
+Cycle through the colors.
+.SH COLORS
+Colors are fixed 256-color palette entries, so the terminal theme does not
+change them. On terminals with fewer than 256 colors, tclock falls back to the
+basic ANSI colors it has names for. Others become white.
+Names: cyan green yellow red magenta blue white orange pink purple lime teal
+aqua gold coral salmon sky mint lavender indigo brown gray black.
+.SH EXIT STATUS
+.B 0
+on success,
+.B 1
+if the arguments are missing or invalid.
+.SH EXAMPLES
+.nf
+tclock 11:30am
+tclock \-t \-c orange 17:00
+tclock +25m
+.fi
+.SH SEE ALSO
+.BR tty\-clock (1)
