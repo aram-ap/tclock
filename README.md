@@ -88,6 +88,8 @@ them (ANSI "cyan" is often something else in custom themes). On terminals with
 fewer than 256 colors, tclock falls back to the basic ANSI colors. To add one,
 put a name and a 256-color index in the `X256` table at the top of the script.
 
+Homebrew (once the tap is published): `brew install aram-ap/tclock/tclock`.
+
 ## Documentation
 
 `man tclock` after installing, or `man -l man/tclock.1` from the repo.
