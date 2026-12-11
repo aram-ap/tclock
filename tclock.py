@@ -1642,6 +1642,31 @@ class Cava:
         import shutil
         return shutil.which("cava") is not None
 
+    @staticmethod
+    def input_conf():
+        """cava's [input] section: the user's own (method, source) from their cava
+        config, else portaudio on macOS (cava's default there is an output device
+        it can't capture from)."""
+        keys, sect = {}, ""
+        for path in (os.path.join(os.environ.get("XDG_CONFIG_HOME") or os.path.expanduser("~/.config"), "cava", "config"),
+                     os.path.expanduser("~/.cava/config")):
+            try:
+                with open(path) as f:
+                    for line in f:
+                        line = line.strip()
+                        if line.startswith("["):
+                            sect = line.strip("[]").lower()
+                        elif sect == "input" and "=" in line and line[0] not in "#;":
+                            k, v = (x.strip() for x in line.split("=", 1))
+                            if k in ("method", "source", "sample_rate", "sample_bits", "channels", "autoconnect"):
+                                keys[k] = v
+                break
+            except OSError:
+                continue
+        if "method" not in keys and sys.platform == "darwin":
+            keys["method"] = "portaudio"
+        return "[input]\n" + "".join(f"{k} = {v}\n" for k, v in keys.items()) if keys else ""
+
     def get(self, bars):
         """The latest bar heights (0 to 1), starting cava (or restarting it for a
         new number of bars) if needed. Empty until cava sends its first frame."""
@@ -1660,7 +1685,7 @@ class Cava:
             sens = self.settings["sens"]
             f.write(f"[general]\nbars = {bars}\nframerate = {self.fps}\n"
                     + ("autosens = 1\n" if sens == "auto" else f"autosens = 0\nsensitivity = {sens}\n")
-                    + f"[smoothing]\nnoise_reduction = {self.settings['smooth']}\n"
+                    + self.input_conf() + f"[smoothing]\nnoise_reduction = {self.settings['smooth']}\n"
                     "[output]\nmethod = raw\nraw_target = /dev/stdout\ndata_format = ascii\n"
                     "ascii_max_range = 1000\nbar_delimiter = 59\nframe_delimiter = 10\nchannels = mono\n")
         try:
