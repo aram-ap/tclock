@@ -616,10 +616,10 @@ CAVA_DIRS = ("up", "down", "center")
 CAVA_FX = ("auto", "shade", "rainbow", "gradient", "fire", "solid")
 
 
-def parse_cava(text):
-    """--cava's settings (bars=40,dir=center,sens=150,smooth=30) over the
-    defaults, or an error message (a str)."""
-    out = dict(CAVA_DEFAULTS)
+def parse_cava(text, base=CAVA_DEFAULTS):
+    """--cava's settings (bars=40,dir=center,sens=150,smooth=30) over base (the
+    defaults, or a theme's), or an error message (a str)."""
+    out = dict(base)
     for part in filter(None, (p.strip() for p in text.lower().split(","))):
         key, _, value = part.partition("=")
         key, value = key.strip(), value.strip()
@@ -635,6 +635,8 @@ def parse_cava(text):
             out["smooth"] = int(value)
         elif key in ("fx", "effect") and value in CAVA_FX:
             out["fx"] = value
+        elif key in ("color", "colors") and value in ("auto", "none"):
+            out["color"] = None
         elif key in ("color", "colors") and value and all(parse_color(c) for c in value.split("+")[:2]) \
                 and value.count("+") <= 1:
             out["color"] = value
@@ -648,9 +650,11 @@ def parse_cava(text):
     return out
 
 
-def cava_text(settings):
-    """--cava's value for settings: only what differs from the defaults."""
-    return ",".join(f"{k}={settings[k]}" for k in CAVA_DEFAULTS if settings.get(k, CAVA_DEFAULTS[k]) != CAVA_DEFAULTS[k])
+def cava_text(settings, base=CAVA_DEFAULTS):
+    """--cava's value for settings: only what differs from base (the defaults,
+    or a theme's)."""
+    return ",".join(f"{k}={'auto' if settings.get(k) is None else settings[k]}" for k in CAVA_DEFAULTS
+                    if settings.get(k, CAVA_DEFAULTS[k]) != base.get(k, CAVA_DEFAULTS[k]))
 
 
 FPS = 60  # --fps: the most frames a second drawn (cava's bars use them all); no upper limit
@@ -949,6 +953,19 @@ THEMES = {
     "amber":            dict(color="#ffb000", bg="#1a1000", style="crt"),
     "arcade":           dict(color="#00e5ff", bg="#120024", style="seg", bgfx="tubes"),
     "screensaver":      dict(color="white", bg="black", style="lcd", bgfx="dvd"),
+    # cava's bars behind the clock (with the cava settings too; without cava installed, a gradient)
+    "cava-neon":        dict(color="#ff7edb", bg="#1a1426", style="double", bgfx="cava",
+                             cava="fx=gradient,color=#ff7edb+#36f9f6,peaks=on"),
+    "cava-ember":       dict(color="#ffb000", bg="#140700", effect="gradient", bgfx="cava",
+                             cava="fx=fire,gap=0,smooth=70"),
+    "cava-aurora":      dict(color="#a3f7bf", bg="#0b1320", style="smooth", bgfx="cava",
+                             cava="dir=center,fx=gradient,color=#5af78e+#57c7ff,smooth=60"),
+    "cava-mono":        dict(color="white", bg="black", style="lcd", bgfx="cava",
+                             cava="fx=solid,color=#4a4a4a,gap=2,peaks=on"),
+    "cava-wave":        dict(color="#ffd59e", bg="#03263a", style="smooth", bgfx="cava",
+                             cava="fx=gradient,color=#0e7c86+#c8fff4,gap=0,smooth=80,peaks=on"),
+    "cava-ice":         dict(color="#eaf6ff", bg="#06121f", style="outline", bgfx="cava",
+                             cava="dir=down,fx=gradient,color=#f2faff+#3d7fd1,peaks=on"),
 }
 THEME_ALIASES = {"tokyonight": "tokyo-night", "onedark": "one-dark", "rosepine": "rose-pine",
                  "rosepine-dawn": "rose-pine-dawn", "catppuccin-mocha": "catppuccin",
@@ -966,10 +983,15 @@ def find_theme(name):
 
 def theme_look(name):
     """A theme's settings with their defaults filled in: color, bg (parsed),
-    style, effect, bgfx and vivid."""
+    style, effect, bgfx, vivid and cava (--cava's settings). A cava theme
+    without cava installed gets the gradient background."""
     th = THEMES[name]
+    bgfx = th.get("bgfx", "none")
+    if bgfx == "cava" and not Cava.installed():
+        bgfx = "gradient"
     return dict(color=parse_color(th["color"]), bg=parse_color(th["bg"]), style=th.get("style", "block"),
-                effect=th.get("effect", "none"), bgfx=th.get("bgfx", "none"), vivid=th.get("vivid", VIVID))
+                effect=th.get("effect", "none"), bgfx=bgfx, vivid=th.get("vivid", VIVID),
+                cava=parse_cava(th.get("cava", "")))
 
 
 def parse_target(s):
@@ -1316,7 +1338,7 @@ def command_line(target=None, h12=False, secs=True, blink=False, color="cyan", b
     start with --useterm."""
     opts = []
     add = lambda cond, *words: opts.extend(words) if cond else None
-    d = dict(color="cyan", bg=None, style="block", effect="none", bgfx="none", vivid=VIVID)
+    d = dict(color="cyan", bg=None, style="block", effect="none", bgfx="none", vivid=VIVID, cava=CAVA_DEFAULTS)
     if theme:
         d = theme_look(theme)
         add(True, "--theme", theme)
@@ -1342,7 +1364,7 @@ def command_line(target=None, h12=False, secs=True, blink=False, color="cyan", b
     add(simple, "--simple")
     add(mono, "--mono")
     add(fps != FPS, "--fps", str(fps))
-    add(bool(cava_text(CAVA.settings)), "--cava", cava_text(CAVA.settings))
+    add(bool(cava_text(CAVA.settings, d["cava"])), "--cava", cava_text(CAVA.settings, d["cava"]))
     add(counting, target or "")
     return " ".join(["tclock"] + [shlex.quote(o) for o in opts])
 
@@ -1967,8 +1989,12 @@ class Backdrop:
         elif k == "cava":
             want, gap = CAVA.settings["bars"], CAVA.settings["gap"]
             # auto: bars one column wide, gap columns apart
-            n = max(2, min(w, want if want != "auto" else max(8, min(w // (1 + gap), 400))))
-            start = lambda b: -(-b * w // n)  # a bar's first column
+            fit = max(1, (w + gap) // (1 + gap))  # the most bars, one column wide, gap columns apart
+            n = max(1, min(fit, 400, want if want != "auto" else fit))
+            # every bar the same width, centered: the columns left over make equal margins
+            unit = (w + gap) // n  # a bar and the gap after it (the last bar has none)
+            wide = unit - gap
+            margin = (w - (n * unit - gap)) // 2
             levels = CAVA.get(n)
             if not levels:
                 return
@@ -1992,11 +2018,8 @@ class Backdrop:
                     elif t > pk[1]:
                         pk[0] = max(v, pk[0] - 0.7 * dt)
             for x in range(w):
-                bar = x * n // w
-                if bar >= len(levels):
-                    continue
-                span = start(bar + 1) - start(bar)
-                if x - start(bar) >= span - min(gap, span - 1):  # the bar's last columns: the gap (a bar keeps one)
+                bar, col = divmod(x - margin, unit)
+                if x < margin or bar >= min(n, len(levels)) or col >= wide:  # a margin or a gap
                     continue
                 eighths = round(min(levels[bar], 1) * room * 8)
                 ink = rainbow(rainbow_hue(t, x), base, vivid) if fx == "rainbow" else ink1
@@ -2077,7 +2100,8 @@ def main(scr, spec, color, h12, anchor, simple=False, prefix=False, style="block
     copied, notice = None, ("", 0)  # y: the command copied, and a note about it until a time
     # Ctrl-Z / Ctrl-Y: the settings before each change, and the ones undone
     look = lambda: (own_color if bgfx == "dvd" else color, bg, style, size, effect, bgfx, vivid, anchor,
-                    align, h12, secs, blink, prefix, only, nocount, inverted, theme, nudge)
+                    align, h12, secs, blink, prefix, only, nocount, inverted, theme, nudge,
+                    tuple(CAVA.settings.items()))
     undo, redo, last = [], [], None
     nudge = shown_nudge = offset  # --offset and Shift-arrows: rows and columns from the anchor's place (and as drawn, on screen)
     inverted = None  # after i: ((color, bg) before, (color, bg) after), so a second i restores exactly
@@ -2104,7 +2128,8 @@ def main(scr, spec, color, h12, anchor, simple=False, prefix=False, style="block
                 if src:
                     dst.append(look())
                     (color, bg, style, size, effect, new_fx, vivid, anchor, align, h12, secs, blink,
-                     prefix, only, nocount, inverted, theme, nudge) = src.pop()
+                     prefix, only, nocount, inverted, theme, nudge, cava) = src.pop()
+                    CAVA.settings = dict(cava)
                     shown, own_color = size, color
                     if new_fx != bgfx: backdrop = Backdrop(new_fx)
                     bgfx = new_fx
@@ -2195,6 +2220,7 @@ def main(scr, spec, color, h12, anchor, simple=False, prefix=False, style="block
                 if not useterm:
                     color, bg = th["color"], th["bg"]
                 style, effect, bgfx, vivid = th["style"], th["effect"], th["bgfx"], th["vivid"]
+                CAVA.settings = th["cava"]
                 backdrop, own_color, inverted = Backdrop(bgfx), color, None
                 scr.bg, scr.shape = (bg_rgb(bg) if bg else None), None  # every cell changes: redraw all
                 shown_colors = allowed(bg) if bg else COLORS
@@ -2601,11 +2627,13 @@ def cli():
     theme, given = None, set()  # --theme, and which of its settings the command line gave too
     useterm = False  # --useterm: the terminal's own text color and background
     fps = FPS  # --fps: the most frames a second
+    cava_given = ""  # --cava's settings, as given
     offset = (0, 0)  # --offset X,Y: (rows, columns) from the anchor's place
     while args:
         a = args.pop(0)
         given.add({"-r": "color", "-c": "color", "--bg": "bg", "-s": "style", "--style": "style", "-e": "effect",
-                   "--effect": "effect", "-B": "bgfx", "--bg-effect": "bgfx", "-V": "vivid", "--vivid": "vivid"}.get(a))
+                   "--effect": "effect", "-B": "bgfx", "--bg-effect": "bgfx", "-V": "vivid", "--vivid": "vivid",
+                   "--cava": "cava"}.get(a))
         if a == "--theme":
             theme = find_theme(args.pop(0)) if args else None
             if not theme:
@@ -2618,10 +2646,12 @@ def cli():
             sys.stdout.write(script); sys.exit()
         elif a == "--useterm": useterm = True
         elif a == "--cava":
-            cava = parse_cava(args.pop(0)) if args else "tclock: --cava takes settings, e.g. bars=40,dir=center"
+            text = args.pop(0) if args else ""
+            cava = parse_cava(text) if text else "tclock: --cava takes settings, e.g. bars=40,dir=center"
             if isinstance(cava, str):
                 sys.exit(cava)
-            CAVA.settings = cava
+            cava_given += "," + text  # over the theme's, if there is one (below)
+            CAVA.settings = parse_cava(cava_given)
         elif a == "--offset":
             m = re.fullmatch(r"\s*([+-]?\d+)\s*(?:,\s*([+-]?\d+)\s*)?", args.pop(0) if args else "")
             if not m:
@@ -2714,6 +2744,7 @@ def cli():
         if "effect" not in given: effect = look["effect"]
         if "bgfx" not in given: bgfx = look["bgfx"]
         if "vivid" not in given: vivid = look["vivid"]
+        CAVA.settings = parse_cava(cava_given, look["cava"])  # --cava changes only what it names
     if useterm:  # the terminal's colors, over the defaults and the theme's; -c and --bg still win
         if "bg" not in given: bg = None
         if "color" not in given:

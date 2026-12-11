@@ -12,7 +12,8 @@ tclock --theme nord --useterm         # nord's style and effects in your termina
 ```
 
 Anything given on the command line wins over the theme: `-c`, `--bg`, `-s`,
-`-e`, `-B`, `-V` and `-r` each replace that part of it; `--bg clear` keeps your
+`-e`, `-B`, `-V` and `-r` each replace that part of it, and `--cava` changes
+only the cava settings it names; `--bg clear` keeps your
 terminal's own background (handy when it's transparent). `--useterm` keeps your
 terminal's own text color and background instead of the theme's. Themes never
 set the size, the 12/24-hour or hh:mm format, the position or alignment, `-T`,
@@ -20,6 +21,11 @@ or whether the clock and countdown show.
 
 Names can be typed in any case, with spaces or underscores for the dashes, so
 `--theme "Rosé Pine"` and `--theme tokyo_night` work too.
+
+The `cava-` themes draw [cava](https://github.com/karlstav/cava)'s audio bars
+behind the clock (`-B cava`), each with its own bar settings. They need cava
+installed; without it they use a gradient background instead. Their images
+here use made-up bar heights in place of real sound.
 
 ![Every tclock theme](images/all.svg)
 
@@ -192,6 +198,54 @@ White LCD digits bouncing around like a screensaver, a new color at every edge.
 ![tclock --theme screensaver](images/screensaver.gif)
 
 Sets `-c white` `--bg black` `-s lcd` `-B dvd`.
+
+### cava-neon
+
+Neon pink double-line digits over cava's bars, fading from pink to cyan as they rise, with peak caps.
+
+![tclock --theme cava-neon](images/cava-neon.gif)
+
+Sets `-c #ff7edb` `--bg #1a1426` `-s double` `-B cava` `--cava fx=gradient,color=#ff7edb+#36f9f6,peaks=on`.
+
+### cava-ember
+
+Amber digits over a wall of cava's bars burning red to yellow, packed with no gaps and smoothed.
+
+![tclock --theme cava-ember](images/cava-ember.gif)
+
+Sets `-c #ffb000` `--bg #140700` `-e gradient` `-B cava` `--cava fx=fire,gap=0,smooth=70`.
+
+### cava-aurora
+
+Pale green smooth digits in cava's bars growing both ways from the middle, green into sky blue.
+
+![tclock --theme cava-aurora](images/cava-aurora.gif)
+
+Sets `-c #a3f7bf` `--bg #0b1320` `-s smooth` `-B cava` `--cava dir=center,fx=gradient,color=#5af78e+#57c7ff,smooth=60`.
+
+### cava-mono
+
+White LCD digits over thin gray cava bars, spaced apart, with light peak caps.
+
+![tclock --theme cava-mono](images/cava-mono.gif)
+
+Sets `-c white` `--bg black` `-s lcd` `-B cava` `--cava fx=solid,color=#4a4a4a,gap=2,peaks=on`.
+
+### cava-wave
+
+A beach: sand-colored smooth digits over a sea of cava's bars, deep teal rising to white foam, with spray on the crests.
+
+![tclock --theme cava-wave](images/cava-wave.gif)
+
+Sets `-c #ffd59e` `--bg #03263a` `-s smooth` `-B cava` `--cava fx=gradient,color=#0e7c86+#c8fff4,gap=0,smooth=80,peaks=on`.
+
+### cava-ice
+
+Frosty white outline digits under cava's bars hanging from the top like icicles, white at the root to ice blue at the tips.
+
+![tclock --theme cava-ice](images/cava-ice.gif)
+
+Sets `-c #eaf6ff` `--bg #06121f` `-s outline` `-B cava` `--cava dir=down,fx=gradient,color=#f2faff+#3d7fd1,peaks=on`.
 
 ## Making the images
 

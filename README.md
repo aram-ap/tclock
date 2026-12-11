@@ -30,9 +30,9 @@ Color effects on the digits (`-e`, see [Effects](#effects)).
 
 ![Every tclock theme](themes/images/all.svg)
 
-21 themes from popular color schemes, like Dracula, Nord, Catppuccin and
-Tokyo Night, some with their own style and effects (`--theme`, see
-[Themes](#themes)).
+27 themes from popular color schemes, like Dracula, Nord, Catppuccin and
+Tokyo Night, some with their own style and effects, and six that put cava's
+audio bars behind the clock (`--theme`, see [Themes](#themes)).
 
 ## Install
 
@@ -185,7 +185,7 @@ tclock -l | --styles | -h | -v
 | `-e EFFECT`, `--effect EFFECT` | color effect: `none` (the default), `gradient` or `rainbow`. See [Effects](#effects) |
 | `-B EFFECT`, `--bg-effect EFFECT` | background effect: `none` (the default), `gradient`, `flow`, `rainbow`, `matrix`, `tubes`, `stars`, `fire`, `dvd` or `cava` (needs [cava](https://github.com/karlstav/cava) installed). See [Background effects](#background-effects) |
 | `-V N`, `--vivid N` | how much color the effects use, from 0 to 100 (default 50). Above 50, the effects may also trade some contrast for color, down to 2:1. See [Background effects](#background-effects) |
-| `--cava SETTINGS` | how `-B cava` draws, as settings separated by commas: `bars=N` or `auto` (how many bars; `auto` makes them one column wide), `gap=N` (empty columns between bars, default 1, 0 for none), `dir=up`, `down` or `center` (which way they grow), `sens=N` or `auto` (how tall, as a percentage; `auto` lets cava adjust), `smooth=0-100` (default 50), `fx=shade`, `rainbow`, `gradient`, `fire` or `solid` (how they're colored; by default shaded, or the rainbow with `-e rainbow`), `color=COLOR` or `COLOR+COLOR` (the bar color, and a second for the top of a gradient), `peaks=on` (a cap at each bar's recent peak that falls slowly). For example `--cava fx=gradient,color=purple+cyan,peaks=on`. See [Background effects](#background-effects) |
+| `--cava SETTINGS` | how `-B cava` draws, as settings separated by commas: `bars=N` or `auto` (how many bars; `auto` makes them one column wide), `gap=N` (empty columns between bars, default 1, 0 for none; every bar is the same width, and columns left over are split between the sides), `dir=up`, `down` or `center` (which way they grow), `sens=N` or `auto` (how tall, as a percentage; `auto` lets cava adjust), `smooth=0-100` (default 50), `fx=shade`, `rainbow`, `gradient`, `fire` or `solid` (how they're colored; by default shaded, or the rainbow with `-e rainbow`), `color=COLOR` or `COLOR+COLOR` (the bar color, and a second for the top of a gradient), `peaks=on` (a cap at each bar's recent peak that falls slowly). For example `--cava fx=gradient,color=purple+cyan,peaks=on`. See [Background effects](#background-effects) |
 | `--fps N` | the most frames a second tclock draws, 1 or more (default 60, no upper limit; how fast it really goes depends on your terminal and computer). `-B cava` draws at this rate (and asks cava for it); the other effects move 10 times a second, so `--fps` can only slow them down. Keys are handled right away whatever the rate |
 | `-o`, `--countdown-only` | show only the countdown (and its `until` line), not the clock. Needs a target |
 | `-s STYLE` | digit style, see [Styles](#styles) (default `block`) |
@@ -603,10 +603,11 @@ tclock --theme dracula
 tclock --theme matrix 5pm           # green over falling code, counting down to 5pm
 tclock --theme nord -s dots         # nord with dot digits instead of its own style
 tclock --theme kanagawa --useterm   # kanagawa's effects in your terminal's colors
+tclock --theme cava-neon            # neon digits over cava's audio bars
 ```
 
 Anything on the command line wins over the theme (`-c`, `-r`, `--bg`, `-s`,
-`-e`, `-B`, `-V`). `--bg clear` keeps the theme's colors and effects on your
+`-e`, `-B`, `-V`), and `--cava` changes only the cava settings it names. `--bg clear` keeps the theme's colors and effects on your
 terminal's own background (handy with a transparent terminal), and `--useterm`
 keeps the terminal's own text color and background in place of the theme's. Themes never change the size, the format,
 the position or alignment, `-T`, or what's shown. The `y` key and the command
@@ -618,7 +619,11 @@ when the clock sits at the bottom). A switch sets the whole theme: colors,
 style and effects, or with `--useterm` only its style and effects. Ctrl-Z
 goes back to the look before it.
 
-The themes: `dracula`, `nord`, `gruvbox`, `solarized-dark`, `solarized-light`, `catppuccin`, `catppuccin-latte`, `tokyo-night`, `one-dark`, `monokai`, `rose-pine`, `rose-pine-dawn`, `everforest`, `kanagawa`, `synthwave`, `matrix`, `inferno`, `deep-space`, `amber`, `arcade`, `screensaver`.
+The themes: `dracula`, `nord`, `gruvbox`, `solarized-dark`, `solarized-light`, `catppuccin`, `catppuccin-latte`, `tokyo-night`, `one-dark`, `monokai`, `rose-pine`, `rose-pine-dawn`, `everforest`, `kanagawa`, `synthwave`, `matrix`, `inferno`, `deep-space`, `amber`, `arcade`, `screensaver`, `cava-neon`, `cava-ember`, `cava-aurora`, `cava-mono`, `cava-wave`, `cava-ice`.
+
+The `cava-` themes use `-B cava` with their own `--cava` settings (bar colors,
+gaps, direction, peaks). They need cava installed; without it they fall back
+to a gradient background.
 
 ### Backgrounds
 

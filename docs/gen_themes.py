@@ -8,7 +8,7 @@ The images are drawn with docs/gen_gallery.py's code, through tclock's own
 drawing, so they show what `tclock --theme NAME` looks like on a 24-bit
 terminal. The GIFs need rsvg-convert and ffmpeg.
 """
-import os, random, sys
+import math, os, random, sys
 from datetime import datetime, timedelta
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import gen_gallery as G
@@ -42,7 +42,30 @@ ABOUT = {
     "amber": "An amber monochrome monitor: CRT digits on a warm black.",
     "arcade": "Cyan segment digits on deep violet, with tubes growing around them.",
     "screensaver": "White LCD digits bouncing around like a screensaver, a new color at every edge.",
+    "cava-neon": "Neon pink double-line digits over cava's bars, fading from pink to cyan as they rise, with peak caps.",
+    "cava-ember": "Amber digits over a wall of cava's bars burning red to yellow, packed with no gaps and smoothed.",
+    "cava-aurora": "Pale green smooth digits in cava's bars growing both ways from the middle, green into sky blue.",
+    "cava-mono": "White LCD digits over thin gray cava bars, spaced apart, with light peak caps.",
+    "cava-wave": "A beach: sand-colored smooth digits over a sea of cava's bars, deep teal rising to white foam, with spray on the crests.",
+    "cava-ice": "Frosty white outline digits under cava's bars hanging from the top like icicles, white at the root to ice blue at the tips.",
 }
+
+
+def spectrum(t):
+    """Made-up bar heights at time t, standing in for cava (so the images come out
+    the same every time, with no sound playing): a few humps that drift and pulse
+    to a beat."""
+    beat = 0.6 + 0.4 * math.exp(-((t * 2) % 1) * 4)  # 120 beats a minute
+    def levels(n):
+        rnd = random.Random(int(t * 10))
+        return [min(1, beat * (0.6 * math.exp(-((i / n - 0.2 - 0.05 * math.sin(t)) / 0.1) ** 2)
+                               + 0.45 * math.exp(-((i / n - 0.55 - 0.1 * math.sin(t * 0.7)) / 0.12) ** 2)
+                               + 0.3 * math.exp(-((i / n - 0.85) / 0.08) ** 2))
+                    + 0.06 + 0.08 * rnd.random()) for i in range(n)]
+    return levels
+
+
+T.Cava.installed = staticmethod(lambda: True)  # draw the cava themes as they look with cava
 
 
 def moves(name):
@@ -59,6 +82,7 @@ def tile(name, t, state):
         state["fg"] = T.fg_rgb(look["color"], look["bg"])
         state["backdrop"] = T.Backdrop(look["bgfx"]) if look["bgfx"] != "none" else None
     fg, b = state["fg"], state["backdrop"]
+    T.CAVA.settings, T.CAVA.get = look["cava"], spectrum(t)
     lines = T.frame(START + timedelta(seconds=int(t)), None, None, False, False, False,
                     look["style"], 1, T.fg_attr(fg))
     bh, bw = len(lines), max(len(l[0]) for l in lines)
@@ -90,9 +114,10 @@ def still_svg(name):
     return G.svg(tw, th, body, f"tclock --theme {name}")
 
 
-def theme_gif(name, path, fps=5):
+def theme_gif(name, path, fps=None):
     """The theme moving: 8 s (the rainbow's whole cycle, so it loops cleanly),
     after a few seconds to get the background effect going."""
+    fps = fps or (10 if T.THEMES[name].get("bgfx") == "cava" else 5)  # cava's bars move fast
     random.seed(name)
     state, warm = {}, 4 * fps
 
@@ -126,7 +151,7 @@ def overview_svg(cols=3):
 def settings_of(name):
     th = T.THEMES[name]
     parts = [f"`-c {th['color']}`", f"`--bg {th['bg']}`"]
-    for key, opt in (("style", "-s"), ("effect", "-e"), ("bgfx", "-B"), ("vivid", "-V")):
+    for key, opt in (("style", "-s"), ("effect", "-e"), ("bgfx", "-B"), ("vivid", "-V"), ("cava", "--cava")):
         if key in th:
             parts.append(f"`{opt} {th[key]}`")
     return " ".join(parts)
@@ -147,7 +172,8 @@ tclock --theme nord --useterm         # nord's style and effects in your termina
 ```
 
 Anything given on the command line wins over the theme: `-c`, `--bg`, `-s`,
-`-e`, `-B`, `-V` and `-r` each replace that part of it; `--bg clear` keeps your
+`-e`, `-B`, `-V` and `-r` each replace that part of it, and `--cava` changes
+only the cava settings it names; `--bg clear` keeps your
 terminal's own background (handy when it's transparent). `--useterm` keeps your
 terminal's own text color and background instead of the theme's. Themes never
 set the size, the 12/24-hour or hh:mm format, the position or alignment, `-T`,
@@ -155,6 +181,11 @@ or whether the clock and countdown show.
 
 Names can be typed in any case, with spaces or underscores for the dashes, so
 `--theme "Rosé Pine"` and `--theme tokyo_night` work too.
+
+The `cava-` themes draw [cava](https://github.com/karlstav/cava)'s audio bars
+behind the clock (`-B cava`), each with its own bar settings. They need cava
+installed; without it they use a gradient background instead. Their images
+here use made-up bar heights in place of real sound.
 
 ![Every tclock theme](images/all.svg)
 

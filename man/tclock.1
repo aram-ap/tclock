@@ -123,7 +123,15 @@ format, position, alignment,
 .BR \-T ,
 or which of the clock and countdown show. Names can be typed in any case,
 with spaces or underscores for the dashes. The themes:
-dracula, nord, gruvbox, solarized\-dark, solarized\-light, catppuccin, catppuccin\-latte, tokyo\-night, one\-dark, monokai, rose\-pine, rose\-pine\-dawn, everforest, kanagawa, synthwave, matrix, inferno, deep\-space, amber, arcade, screensaver.
+dracula, nord, gruvbox, solarized\-dark, solarized\-light, catppuccin, catppuccin\-latte, tokyo\-night, one\-dark, monokai, rose\-pine, rose\-pine\-dawn, everforest, kanagawa, synthwave, matrix, inferno, deep\-space, amber, arcade, screensaver, cava\-neon, cava\-ember, cava\-aurora, cava\-mono, cava\-wave, cava\-ice.
+The cava\- themes draw
+.B \-B cava
+with their own
+.B \-\-cava
+settings, which a
+.B \-\-cava
+given as well changes only where it names them. Without cava installed, they
+use the gradient background instead.
 .TP
 .B \-\-useterm
 Use the terminal's own text color (asked of the terminal with OSC 10) and
@@ -708,8 +716,9 @@ columns between them; fewer bars are wider.
 .TP
 .BR gap= \fIN\fR
 How many empty columns separate the bars; the default is 1, and 0 leaves
-none. With a set number of bars the gap comes out of each bar's width, and a
-bar always keeps at least one column.
+none. Every bar is the same width: as wide as the bars and gaps fit, with
+any columns left over split between the two sides. With more bars than fit at
+one column wide, only as many as fit are drawn.
 .TP
 .BR dir= up | down | center
 Which way the bars grow:
