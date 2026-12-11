@@ -1279,7 +1279,7 @@ def place(grid, lines, anchor, at=None, align="center"):
 
 
 HELP = [
-    ("q / Esc", "quit"),
+    ("q / Esc / ^D", "quit"),
     ("c", "cycle color"),
     ("r", "random color"),
     ("Ctrl-R", "randomize the look"),
@@ -1303,7 +1303,7 @@ HELP = [
     ("", "1 2 3 = bottom left / center / right"),
     ("arrows", "move one step"),
     ("Shift-arrows", "nudge one row / column"),
-    ("y", "copy the command for this display"),
+    ("y / Y", "copy the command for this display (Y: full configuration)"),
     ("?", "show / hide this help"),
 ]
 
@@ -1331,11 +1331,14 @@ def settings(style, size, shown, color, bg, effect, h12, secs, blink, anchor,
 def command_line(target=None, h12=False, secs=True, blink=False, color="cyan", bg=None, effect="none",
                  bgfx="none", vivid=VIVID, style="block", size=1, anchor=(1, 1), align="center",
                  only=False, nocount=False, prefix=False, simple=False, mono=False, theme=None, useterm=False,
-                 fps=FPS, nudge=(0, 0)):
+                 fps=FPS, nudge=(0, 0), full=False):
     """The tclock command that starts with the display as it is now: only the
     options that differ from the defaults (or from the theme's, when started
     with one), quoted for the shell. useterm: the terminal's text color, for a
-    start with --useterm."""
+    start with --useterm. full: every setting spelled out, without --theme or
+    --useterm (Y)."""
+    if full:
+        theme, useterm = None, False
     opts = []
     add = lambda cond, *words: opts.extend(words) if cond else None
     d = dict(color="cyan", bg=None, style="block", effect="none", bgfx="none", vivid=VIVID, cava=CAVA_DEFAULTS)
@@ -2140,7 +2143,7 @@ def main(scr, spec, color, h12, anchor, simple=False, prefix=False, style="block
                           ("nothing to undo" if k == "\x1a" else "nothing to redo"), time.monotonic() + 1.5)
                 continue
             if k == "ESC" and show_help: show_help = False
-            elif k in ("q", "ESC"): return copied
+            elif k in ("q", "ESC", "\x04"): return copied  # \x04: Ctrl-D
             if k == "?": show_help, help_scroll = not show_help, 0
             if show_help and k in HELP_SCROLL:  # while the help is open, these scroll it instead
                 page = max(1, h - 3)
@@ -2148,10 +2151,11 @@ def main(scr, spec, color, h12, anchor, simple=False, prefix=False, style="block
                         "HOME": -help_most - 1, "END": help_most + 1}[k]
                 help_scroll = min(max(0, help_scroll + step), help_most)
                 continue
-            if k == "y":  # copy the command for this display (OSC 52: the terminal's clipboard)
+            if k in ("y", "Y"):  # copy the command for this display (OSC 52: the terminal's clipboard);
+                # Y: with the theme's settings spelled out in place of --theme
                 copied = command_line(target, h12, secs, blink, own_color if bgfx == "dvd" else color, bg,
                                       effect, bgfx, vivid, style, size, anchor, align, only, nocount,
-                                      prefix, simple, mono, theme, useterm, fps, shown_nudge)
+                                      prefix, simple, mono, theme, useterm, fps, shown_nudge, full=k == "Y")
                 scr.write("\x1b]52;c;" + base64.b64encode(copied.encode()).decode() + "\x07")
                 notice = ("copied: " + copied, time.monotonic() + 3)
             # c / r work through the named colors (from a custom color, c starts at the first)
