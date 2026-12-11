@@ -12,6 +12,7 @@
   </description>
   <provides><binary>tclock</binary></provides>
   <releases>
+    <release version="0.10.1" date="2026-12-10"/>
     <release version="0.10.0" date="2026-12-10"/>
     <release version="0.9.4" date="2026-12-10"/>
   </releases>
