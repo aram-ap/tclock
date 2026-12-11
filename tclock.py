@@ -1574,6 +1574,14 @@ def rainbow_hue(t, x):
     return round((t / 8 + x / 60) % 1 * 90) / 90
 
 
+@functools.lru_cache(maxsize=8192)
+def fade_fg(fg, bg, weight):
+    """The foreground bits of a digit color faded toward the background by weight
+    (gradient effect); cached, as every frame repeats the same few colors."""
+    to = bg or ((0, 0, 0) if luminance(fg) > 0.18 else (255, 255, 255))
+    return fg_attr(blend_until(fg, to, weight, min(3.0, contrast(fg, to)), False, mix_ok))
+
+
 def effect_colors(grid, effect, bg, t, vivid=VIVID):
     """Recolor the digits in grid (cells with a color that aren't interface
     text) for an effect. gradient: each block of digit rows fades from the digit
@@ -1582,7 +1590,8 @@ def effect_colors(grid, effect, bg, t, vivid=VIVID):
     is_digit = lambda a: a & HAS_FG and not a & TEXT
     rgb = lambda a: (a >> 25 & 255, a >> 17 & 255, a >> 9 & 255)
     if effect == "gradient":
-        rows = [y for y, row in enumerate(grid) if any(is_digit(a) for _, a in row)]
+        blank = (" ", 0)  # count() runs in C: most rows are all blank
+        rows = [y for y, row in enumerate(grid) if row.count(blank) != len(row) and any(is_digit(a) for _, a in row)]
         runs = []
         for y in rows:  # the clock and the countdown fade separately
             if runs and y == runs[-1][-1] + 1: runs[-1].append(y)
@@ -1593,10 +1602,7 @@ def effect_colors(grid, effect, bg, t, vivid=VIVID):
                 row = grid[y]
                 for x, (ch, a) in enumerate(row):
                     if is_digit(a):
-                        fg = rgb(a)
-                        to = bg or ((0, 0, 0) if luminance(fg) > 0.18 else (255, 255, 255))
-                        c = blend_until(fg, to, weight, min(3.0, contrast(fg, to)), False, mix_ok)
-                        row[x] = (ch, (a & ~FG_BITS) | fg_attr(c))
+                        row[x] = (ch, (a & ~FG_BITS) | fade_fg(rgb(a), bg, weight))
     elif effect == "rainbow":
         for x in range(len(grid[0])):
             hue = rainbow_hue(t, x)
@@ -2066,17 +2072,21 @@ class Backdrop:
                         pk[:] = [min(1, v), t + 0.6]
                     elif t > pk[1]:
                         pk[0] = max(v, pk[0] - 0.7 * dt)
+            tone_cache = {}  # (ink, row) -> the colors of a bar's cell, shared by every column
             for x in range(w):
                 bar, col = divmod(x - margin, unit)
                 if x < margin or bar >= min(n, len(levels)) or col >= wide:  # a margin or a gap
                     continue
                 eighths = round(min(levels[bar], 1) * room * 8)
                 ink = rainbow(rainbow_hue(t, x), base, vivid) if fx == "rainbow" else ink1
-                at = lambda rows: bar_color(fx, ink, top, base, min(BAR_STEPS, round(rows / room * BAR_STEPS)))
                 for row in range(-(-eighths // 8)):
                     part = min(8, eighths - row * 8)
-                    c = at(row + 0.5)
-                    near_end, far_end = at(row + 0.25), at(row + 0.75)  # the cell's two halves, from the bar's foot
+                    tones = tone_cache.get((ink, row))
+                    if tones is None:  # the cell's color, and its two halves' (from the bar's foot)
+                        tones = tone_cache[ink, row] = tuple(
+                            bar_color(fx, ink, top, base, min(BAR_STEPS, round((row + f) / room * BAR_STEPS)))
+                            for f in (0.5, 0.25, 0.75))
+                    c, near_end, far_end = tones
                     # (y, the bar's tip at this row): rising (eighth blocks from the bottom) or hanging
                     # (only half and eighth blocks exist from the top: the tip rounds to one of them)
                     hang = BARS[part] if part == 8 else "▀" if part >= 3 else "▔"
