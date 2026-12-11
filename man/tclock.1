@@ -131,7 +131,12 @@ with their own
 settings, which a
 .B \-\-cava
 given as well changes only where it names them. Without cava installed, they
-use the gradient background instead.
+use the gradient background instead, and say so at the bottom of the screen
+for a few seconds
+.RB ( \-\-nocava
+leaves the note out).
+.B \-B cava
+without cava is an error.
 .TP
 .B \-\-useterm
 Use the terminal's own text color (asked of the terminal with OSC 10) and

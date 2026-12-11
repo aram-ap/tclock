@@ -21,8 +21,12 @@ Any color for the digits and the background, kept readable together
 
 ![tclock's background effects running: gradient, flow, rainbow, matrix, tubes, stars, fire and dvd](docs/backgrounds.gif)
 
-Eight animated backgrounds, from gradients to falling code and fire
-(`-B`, see [Background effects](#background-effects)).
+![tclock's cava background effect: bars of sound behind white digits, and in the rainbow with the synthwave theme](docs/cava.svg)
+
+Nine animated backgrounds, from gradients to falling code and fire, and
+[cava](https://github.com/karlstav/cava)'s audio bars dancing to whatever's
+playing, with their own colors, gaps, direction and peaks (`-B`, `--cava`, see
+[Background effects](#background-effects)).
 
 ![tclock's color effects running: gradient and rainbow on the block, 3d and smooth styles](docs/effects.gif)
 
@@ -626,7 +630,9 @@ The themes: `dracula`, `nord`, `gruvbox`, `solarized-dark`, `solarized-light`, `
 
 The `cava-` themes use `-B cava` with their own `--cava` settings (bar colors,
 gaps, direction, peaks). They need cava installed; without it they fall back
-to a gradient background.
+to a gradient background, with a note at the bottom of the screen saying so
+for a few seconds (`--nocava` leaves the note out). `-B cava` without cava is
+an error.
 
 ### Backgrounds
 

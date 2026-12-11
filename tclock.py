@@ -1551,6 +1551,15 @@ def mark_cells(grid, top, left, cells):
                 grid[top + y][left + x + j] = (ch, a | BOLD | UNDER)
 
 
+NO_CAVA = "cava isn't installed: a gradient in place of its bars"  # a cava theme without cava
+
+
+def cava_missing(theme):
+    """Whether theme draws cava's bars but cava isn't installed (and wasn't
+    turned off with --nocava): it gets a gradient, with a warning."""
+    return THEMES.get(theme, {}).get("bgfx") == "cava" and not Cava.disabled and not Cava.installed()
+
+
 def hint(grid, anchor, attr, text="? help"):
     """The '? help' reminder (or another short note): bottom-left, or top-left
     if the clock is at the bottom."""
@@ -2120,7 +2129,7 @@ def fmt_clock(now, h12, secs=True):
 def main(scr, spec, color, h12, anchor, simple=False, prefix=False, style="block", size=1,
          noinput=False, mono=False, secs=True, blink=False, bg=None, only=False, effect="none",
          bgfx="none", align="center", vivid=VIVID, target=None, theme=None, useterm=False, fps=FPS,
-         offset=(0, 0), cava_given=""):
+         offset=(0, 0), cava_given="", notice=("", 0)):
     """Run the clock until q. Returns the command copied with y, if any, to be
     printed once the screen is back to normal."""
     scr.bg = bg_rgb(bg) if bg else None
@@ -2137,7 +2146,7 @@ def main(scr, spec, color, h12, anchor, simple=False, prefix=False, style="block
     nocount = False  # O hides the countdown (o hides the clock: only)
     backdrop = Backdrop(bgfx)
     own_color = color  # dvd recolors the clock at every bounce; this is the color to go back to
-    copied, notice = None, ("", 0)  # y: the command copied, and a note about it until a time
+    copied = None  # y: the command copied; notice: a note (about it) until a time
     # Ctrl-Z / Ctrl-Y: the settings before each change, and the ones undone
     look = lambda: (own_color if bgfx == "dvd" else color, bg, style, size, effect, bgfx, vivid, anchor,
                     align, h12, secs, blink, prefix, only, nocount, inverted, theme, nudge,
@@ -2266,8 +2275,9 @@ def main(scr, spec, color, h12, anchor, simple=False, prefix=False, style="block
                 backdrop, own_color, inverted = Backdrop(bgfx), color, None
                 scr.bg, scr.shape = (bg_rgb(bg) if bg else None), None  # every cell changes: redraw all
                 shown_colors = allowed(bg) if bg else COLORS
-                notice = (f"theme: {theme}  ({names.index(theme) + 1}/{len(names)}, h / H for more)",
-                          time.monotonic() + 2.5)
+                notice = (f"theme: {theme}  ({names.index(theme) + 1}/{len(names)}, h / H for more)"
+                          + (f"  ({NO_CAVA})" if cava_missing(theme) and bgfx != "cava" else ""),
+                          time.monotonic() + (5 if cava_missing(theme) else 2.5))
             # step from the size on screen (which may be smaller than asked for),
             # and only grow if the next size fits, so the size asked for is the one seen
             if k in ("+", "=") and style not in FIXED:  # the FIGlet fonts have one size
@@ -2826,7 +2836,9 @@ def cli():
         with Screen(interactive=not noinput) as scr:  # with --noinput, Ctrl-Z still suspends
             copied = main(scr, spec, color, h12, position, simple, prefix, style, size, noinput, mono,
                           secs, blink, bg, only, effect, bgfx, align, vivid, target, theme, useterm, fps,
-                          offset, cava_given)
+                          offset, cava_given,
+                          (NO_CAVA + " (install cava, or --nocava to hide this)", time.monotonic() + 6)
+                          if theme and cava_missing(theme) and bgfx != "cava" else ("", 0))
         if copied:  # y: also in the scrollback, for terminals without clipboard access
             print(copied)
     except KeyboardInterrupt:  # Ctrl-C: the only way out with --noinput

@@ -24,7 +24,8 @@ Names can be typed in any case, with spaces or underscores for the dashes, so
 
 The `cava-` themes draw [cava](https://github.com/karlstav/cava)'s audio bars
 behind the clock (`-B cava`), each with its own bar settings. They need cava
-installed; without it they use a gradient background instead. Their images
+installed; without it they use a gradient background instead, and say so for
+a few seconds when they start. Their images
 here use made-up bar heights in place of real sound.
 
 ![Every tclock theme](images/all.svg)
