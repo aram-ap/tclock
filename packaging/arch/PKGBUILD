@@ -8,7 +8,7 @@ url="https://github.com/aram-ap/tclock"
 license=('MIT')
 depends=('python')
 source=("$pkgname-$pkgver.tar.gz::$url/archive/refs/tags/v$pkgver.tar.gz")
-sha256sums=('4b207ff245712974c598c2415154065e9407bdb5f633fde6a73e8cb755c650f0')
+sha256sums=('ed6a86b651b9749db0e9113e45ff5c8e7077fc95ac6a290ebf64709df0e48115')
 
 package() {
   cd "$pkgname-$pkgver"
