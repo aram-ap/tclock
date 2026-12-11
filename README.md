@@ -196,6 +196,7 @@ tclock -l | --styles | -h | -v
 | `--valign V` | vertical screen position on its own: `top`, `middle` or `bottom`. Overrides only that half of `-a`, so `-a br --valign top` is top-right |
 | `-A ALIGN`, `--align ALIGN` | how the lines line up within the display: `left`, `center` (the default) or `right`. The clock, the labels and the countdown then share a left or right edge. Works with `--print -s` too |
 | `--simple` | no extras: just the clock, plus the countdown if you give a target. No `until` label, `? help` reminder or "time's up!" |
+| `--nocava` | never run cava, even when it's installed: the `cava-` themes use a gradient background instead, `B` and Ctrl-R skip the cava background, and `-B cava` is an error (`--no-cava` works too) |
 | `--noinput` | ignore the keyboard: no keys work and there's no `?` help or reminder. Quit with Ctrl-C. Handy for a clock in a status pane or on a shared screen |
 | `--mono`   | give hour digits a fixed width (the old behavior). By default they're trimmed to their ink, so a leading `1` doesn't leave a blank gap that pushes the clock off its anchor |
 | `-T`, `--use-t` | draw the countdown as `T-HH:MM:SS` (default is plain `HH:MM:SS`) |
@@ -210,7 +211,7 @@ tclock -l | --styles | -h | -v
 
 Keys while running: `?` shows all the keys, with the current choice of each toggle in bold and underlined (`12h` / **24h**), a bar with the current settings and the `tclock` command that starts it just this way (a "? help" reminder shows for the first 5 seconds; in a small terminal the help wraps its long lines, puts the keys in two columns when the terminal is wide enough, and otherwise scrolls with the arrow keys, `j` / `k`, PgUp / PgDn and Home / End, saying how much more there is), `q` (or Esc, or Ctrl-D) quits, `c` cycles colors, `r` picks a random color, Ctrl-Z undoes the last change to the settings and Ctrl-Y redoes it (any change, as far back as 200; handy after a Ctrl-R you liked: Ctrl-R again, then Ctrl-Z to get it back). Because Ctrl-Z is the undo key, it doesn't suspend tclock, except with `--noinput`. Ctrl-R randomizes the look (style, colors, effects and vividness, always with readable digits; the size, position, alignment, format, 12h/24h, `T-` and what's shown stay), `C` steps through background colors (starting with none) and `R` picks a random one, `i` inverts the colors (swaps the digit and background colors; pressed again, it puts them back), `t` toggles 12h/24h, `T` toggles the `T-` before the countdown, `o` and `O` show or hide the clock and the countdown (one of them always stays), `f` toggles `hh:mm:ss`/`hh:mm`, `b` toggles the blinking seconds colon, `s` and `S` step to the next and previous digit style, `e` cycles the color effects, `B` cycles the background effects, `h` and `H` switch to the next and previous theme (its name shows at the bottom for a moment), `{` and `}` make the effects less or more vivid, `+` and `-` make the digits bigger or smaller (`=` and `_` work too), `1`-`9` move the display (laid out like a numpad), the arrow keys move it one step at a time, and Shift with an arrow key nudges it one row or column. Scrolling the mouse wheel does nothing (most terminals would otherwise send it as arrow keys and move the clock); select text with Shift-drag.
 
-To keep a look you've set up with the keys, press `y`: it copies the command for what's on screen (for example `tclock -12 -c pink -B flow -s hash -z 2 -a tr +2h`) to the clipboard, and prints it again when you quit, in case your terminal doesn't allow clipboard access. Only the options that differ from the defaults are included. `Y` copies it with every setting spelled out instead: a theme's colors, style, effects and cava settings in place of `--theme` (for example `tclock -c '#ff7edb' --bg '#1a1426' -B cava -s double --cava 'fx=gradient,color=#ff7edb+#36f9f6,peaks=on'`), handy as a starting point for your own look.
+To keep a look you've set up with the keys, press `y`: it copies the command for what's on screen (for example `tclock -12 -c pink -B flow -s hash -z 2 -a tr +2h`) to the clipboard, and prints it again when you quit, in case your terminal doesn't allow clipboard access. Only the options that differ from the defaults are included, plus every setting you gave with `--cava` (so they keep applying when you switch themes). `Y` copies it with every setting spelled out instead: a theme's colors, style, effects and cava settings in place of `--theme` (for example `tclock -c '#ff7edb' --bg '#1a1426' -B cava -s double --cava 'fx=gradient,color=#ff7edb+#36f9f6,peaks=on'`), handy as a starting point for your own look.
 
 ### Examples
 
@@ -616,8 +617,10 @@ in the `?` help name the theme, and then only what differs from it.
 While tclock runs, `h` and `H` switch to the next and previous theme, and the
 new theme's name shows at the bottom of the screen for a moment (at the top
 when the clock sits at the bottom). A switch sets the whole theme: colors,
-style and effects, or with `--useterm` only its style and effects. Ctrl-Z
-goes back to the look before it.
+style and effects, or with `--useterm` only its style and effects. Settings
+given with `--cava` stay on top of each theme's own cava settings (start with
+`--cava dir=down` and every cava theme's bars hang from the top). Ctrl-Z goes
+back to the look before it.
 
 The themes: `dracula`, `nord`, `gruvbox`, `solarized-dark`, `solarized-light`, `catppuccin`, `catppuccin-latte`, `tokyo-night`, `one-dark`, `monokai`, `rose-pine`, `rose-pine-dawn`, `everforest`, `kanagawa`, `gruvbox-light`, `github-dark`, `github-light`, `ayu`, `night-owl`, `palenight`, `oxocarbon`, `nightfox`, `synthwave`, `matrix`, `inferno`, `deep-space`, `amber`, `arcade`, `screensaver`, `vaporwave`, `blueprint`, `paper`, `phosphor`, `lava`, `candy`, `cava-neon`, `cava-ember`, `cava-aurora`, `cava-mono`, `cava-wave`, `cava-ice`, `cava-sunset`, `cava-vapor`, `cava-forest`, `cava-retro`.
 

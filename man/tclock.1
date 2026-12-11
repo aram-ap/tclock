@@ -282,6 +282,14 @@ work, including
 .BR q ,
 and there is no help screen or "? help" reminder. Quit with Ctrl-C.
 .TP
+.BR \-\-nocava ", " \-\-no\-cava
+Never run cava, even when it is installed, as if it weren't: the cava\-
+themes use the gradient background instead,
+.B B
+and Ctrl\-R skip the cava background, and
+.B \-B cava
+is an error.
+.TP
 .B \-\-mono
 Give every hour digit the same width, as older versions did. By default the
 hour digits are trimmed to the columns they draw in, so a leading 1 does not
@@ -405,7 +413,10 @@ much more there is above and below.
 Copy the
 .B tclock
 command that starts the display just as it is now (only the options that
-differ from the defaults) to the clipboard, using the OSC 52 escape sequence.
+differ from the defaults, and every setting given with
+.BR \-\-cava ,
+so they keep applying after a theme switch) to the clipboard, using the OSC
+52 escape sequence.
 The command is also shown at the bottom of the
 .B ?
 screen, and printed when tclock quits, for terminals that don't allow
@@ -451,7 +462,9 @@ Switch to the next or previous theme (see
 .BR \-\-theme ).
 The whole theme is set: colors, style and effects, or with
 .B \-\-useterm
-only its style and effects. The theme's name shows at the bottom of the
+only its style and effects. Settings given with
+.B \-\-cava
+stay on top of each theme's own cava settings. The theme's name shows at the bottom of the
 screen for a moment (at the top when the display is anchored at the bottom).
 .TP
 .B C

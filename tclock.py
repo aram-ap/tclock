@@ -37,6 +37,7 @@ TARGET  11:30am, 17:00, +90m, +1h30m, +2d, -01:30:00 (none: just the clock)
   -T, --use-t         countdown as T-HH:MM:SS
   --simple            no labels or hints
   --noinput           ignore the keyboard (quit with Ctrl-C)
+  --nocava            never run cava (cava themes use a gradient instead)
   --mono              fixed-width hour digits
   --print             print once and exit (big digits with -s)
   --watch             print every second until Ctrl-C
@@ -650,11 +651,21 @@ def parse_cava(text, base=CAVA_DEFAULTS):
     return out
 
 
-def cava_text(settings, base=CAVA_DEFAULTS):
-    """--cava's value for settings: only what differs from base (the defaults,
-    or a theme's)."""
+CAVA_KEYS = {"direction": "dir", "sensitivity": "sens", "effect": "fx", "colors": "color"}  # long names
+
+
+def cava_keys(text):
+    """The settings --cava's text names (by their short names)."""
+    keys = (p.partition("=")[0].strip().lower() for p in text.split(","))
+    return {CAVA_KEYS.get(k, k) for k in keys if k}
+
+
+def cava_text(settings, base=CAVA_DEFAULTS, always=()):
+    """--cava's value for settings: what differs from base (the defaults, or a
+    theme's), and the settings in always (those given with --cava) even when
+    they don't."""
     return ",".join(f"{k}={'auto' if settings.get(k) is None else settings[k]}" for k in CAVA_DEFAULTS
-                    if settings.get(k, CAVA_DEFAULTS[k]) != base.get(k, CAVA_DEFAULTS[k]))
+                    if k in always or settings.get(k, CAVA_DEFAULTS[k]) != base.get(k, CAVA_DEFAULTS[k]))
 
 
 FPS = 60  # --fps: the most frames a second drawn (cava's bars use them all); no upper limit
@@ -1353,7 +1364,7 @@ def settings(style, size, shown, color, bg, effect, h12, secs, blink, anchor,
 def command_line(target=None, h12=False, secs=True, blink=False, color="cyan", bg=None, effect="none",
                  bgfx="none", vivid=VIVID, style="block", size=1, anchor=(1, 1), align="center",
                  only=False, nocount=False, prefix=False, simple=False, mono=False, theme=None, useterm=False,
-                 fps=FPS, nudge=(0, 0), full=False):
+                 fps=FPS, nudge=(0, 0), full=False, cava_given=""):
     """The tclock command that starts with the display as it is now: only the
     options that differ from the defaults (or from the theme's, when started
     with one), quoted for the shell. useterm: the terminal's text color, for a
@@ -1388,8 +1399,10 @@ def command_line(target=None, h12=False, secs=True, blink=False, color="cyan", b
     add(prefix and counting, "-T")
     add(simple, "--simple")
     add(mono, "--mono")
+    add(Cava.disabled, "--nocava")
     add(fps != FPS, "--fps", str(fps))
-    add(bool(cava_text(CAVA.settings, d["cava"])), "--cava", cava_text(CAVA.settings, d["cava"]))
+    cava = cava_text(CAVA.settings, d["cava"], cava_keys(cava_given))  # what --cava gave stays in
+    add(bool(cava), "--cava", cava)
     add(counting, target or "")
     return " ".join(["tclock"] + [shlex.quote(o) for o in opts])
 
@@ -1691,10 +1704,12 @@ class Cava:
         self.fps, self.started_fps = FPS, None  # frames a second asked of cava (--fps), and those it runs at
         self.settings = dict(CAVA_DEFAULTS)  # --cava
 
+    disabled = False  # --nocava: as if cava weren't installed
+
     @staticmethod
     def installed():
         import shutil
-        return shutil.which("cava") is not None
+        return not Cava.disabled and shutil.which("cava") is not None
 
     @staticmethod
     def input_conf():
@@ -2105,7 +2120,7 @@ def fmt_clock(now, h12, secs=True):
 def main(scr, spec, color, h12, anchor, simple=False, prefix=False, style="block", size=1,
          noinput=False, mono=False, secs=True, blink=False, bg=None, only=False, effect="none",
          bgfx="none", align="center", vivid=VIVID, target=None, theme=None, useterm=False, fps=FPS,
-         offset=(0, 0)):
+         offset=(0, 0), cava_given=""):
     """Run the clock until q. Returns the command copied with y, if any, to be
     printed once the screen is back to normal."""
     scr.bg = bg_rgb(bg) if bg else None
@@ -2177,7 +2192,8 @@ def main(scr, spec, color, h12, anchor, simple=False, prefix=False, style="block
                 # Y: with the theme's settings spelled out in place of --theme
                 copied = command_line(target, h12, secs, blink, own_color if bgfx == "dvd" else color, bg,
                                       effect, bgfx, vivid, style, size, anchor, align, only, nocount,
-                                      prefix, simple, mono, theme, useterm, fps, shown_nudge, full=k == "Y")
+                                      prefix, simple, mono, theme, useterm, fps, shown_nudge, full=k == "Y",
+                                      cava_given=cava_given)
                 scr.write("\x1b]52;c;" + base64.b64encode(copied.encode()).decode() + "\x07")
                 notice = ("copied: " + copied, time.monotonic() + 3)
             # c / r work through the named colors (from a custom color, c starts at the first)
@@ -2246,7 +2262,7 @@ def main(scr, spec, color, h12, anchor, simple=False, prefix=False, style="block
                 if not useterm:
                     color, bg = th["color"], th["bg"]
                 style, effect, bgfx, vivid = th["style"], th["effect"], th["bgfx"], th["vivid"]
-                CAVA.settings = th["cava"]
+                CAVA.settings = parse_cava(cava_given, th["cava"])  # --cava's settings win over the theme's
                 backdrop, own_color, inverted = Backdrop(bgfx), color, None
                 scr.bg, scr.shape = (bg_rgb(bg) if bg else None), None  # every cell changes: redraw all
                 shown_colors = allowed(bg) if bg else COLORS
@@ -2279,7 +2295,8 @@ def main(scr, spec, color, h12, anchor, simple=False, prefix=False, style="block
                                not only, bool(spec) and not nocount, prefix, bgfx, align, vivid, theme)
             command = command_line(target, h12, secs, blink, own_color if bgfx == "dvd" else color, bg,
                                    effect, bgfx, vivid, style, size, anchor, align, only, nocount,
-                                   prefix, simple, mono, theme, useterm, fps, shown_nudge)
+                                   prefix, simple, mono, theme, useterm, fps, shown_nudge,
+                                   cava_given=cava_given)
             marks = help_marks(inverted is not None, h12, prefix, not only, bool(spec) and not nocount,
                                secs, blink, effect, anchor)
             view, cells, help_most = help_view(attr, h, w, current, command, marks, help_scroll)
@@ -2583,6 +2600,7 @@ def completion_options():
         (["-A", "--align"], "line up the lines", ALIGNS),
         (["-o", "--countdown-only"], "countdown only", None), (["-T", "--use-t"], "countdown as T-HH:MM:SS", None),
         (["--simple"], "no labels or hints", None), (["--noinput"], "ignore the keyboard", None),
+        (["--nocava", "--no-cava"], "never run cava", None),
         (["--mono"], "fixed-width hour digits", None),
         (["--cava"], "cava's bars: bars=, gap=, dir=, sens=, smooth=, fx=, color=, peaks=",
          ["bars=auto", "gap=0", "gap=1", "gap=2", "dir=up", "dir=down", "dir=center", "sens=auto", "smooth=50"]
@@ -2722,6 +2740,7 @@ def cli():
             size = int(args.pop(0))
         elif a == "--simple": simple = True
         elif a == "--noinput": noinput = True
+        elif a in ("--nocava", "--no-cava"): Cava.disabled = True
         elif a == "--mono": mono = True
         elif a in ("-b", "--blink"): blink = True
         elif a == "--bg":
@@ -2743,8 +2762,6 @@ def cli():
             bgfx = args.pop(0).lower() if args else ""
             if bgfx not in BG_EFFECTS:
                 sys.exit(f"tclock: --bg-effect takes {', '.join(BG_EFFECTS)}")
-            if bgfx == "cava" and not Cava.installed():
-                sys.exit("tclock: -B cava needs cava, the audio visualizer, installed (it isn't on your PATH)")
         elif a in ("-f", "--format"):
             fmt = args.pop(0).lower() if args else ""
             if fmt not in ("hh:mm:ss", "hh:mm", "hms", "hm"):
@@ -2762,6 +2779,9 @@ def cli():
     CAVA.fps = fps
     if h12 is None:  # no -12 or -24: as the system shows the time
         h12 = system_12h()
+    if bgfx == "cava" and not Cava.installed():  # (after all the options: --nocava may come after -B)
+        sys.exit("tclock: -B cava can't be used with --nocava" if Cava.disabled else
+                 "tclock: -B cava needs cava, the audio visualizer, installed (it isn't on your PATH)")
     if theme:  # the theme fills in what the command line didn't give
         look = theme_look(theme)
         if "color" not in given: color, picked = look["color"], "theme"
@@ -2806,7 +2826,7 @@ def cli():
         with Screen(interactive=not noinput) as scr:  # with --noinput, Ctrl-Z still suspends
             copied = main(scr, spec, color, h12, position, simple, prefix, style, size, noinput, mono,
                           secs, blink, bg, only, effect, bgfx, align, vivid, target, theme, useterm, fps,
-                          offset)
+                          offset, cava_given)
         if copied:  # y: also in the scrollback, for terminals without clipboard access
             print(copied)
     except KeyboardInterrupt:  # Ctrl-C: the only way out with --noinput
