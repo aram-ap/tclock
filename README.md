@@ -30,8 +30,8 @@ Color effects on the digits (`-e`, see [Effects](#effects)).
 
 ![Every tclock theme](themes/images/all.svg)
 
-27 themes from popular color schemes, like Dracula, Nord, Catppuccin and
-Tokyo Night, some with their own style and effects, and six that put cava's
+45 themes from popular color schemes, like Dracula, Nord, Catppuccin and
+Tokyo Night, some with their own style and effects, and ten that put cava's
 audio bars behind the clock (`--theme`, see [Themes](#themes)).
 
 ## Install
@@ -619,7 +619,7 @@ when the clock sits at the bottom). A switch sets the whole theme: colors,
 style and effects, or with `--useterm` only its style and effects. Ctrl-Z
 goes back to the look before it.
 
-The themes: `dracula`, `nord`, `gruvbox`, `solarized-dark`, `solarized-light`, `catppuccin`, `catppuccin-latte`, `tokyo-night`, `one-dark`, `monokai`, `rose-pine`, `rose-pine-dawn`, `everforest`, `kanagawa`, `synthwave`, `matrix`, `inferno`, `deep-space`, `amber`, `arcade`, `screensaver`, `cava-neon`, `cava-ember`, `cava-aurora`, `cava-mono`, `cava-wave`, `cava-ice`.
+The themes: `dracula`, `nord`, `gruvbox`, `solarized-dark`, `solarized-light`, `catppuccin`, `catppuccin-latte`, `tokyo-night`, `one-dark`, `monokai`, `rose-pine`, `rose-pine-dawn`, `everforest`, `kanagawa`, `gruvbox-light`, `github-dark`, `github-light`, `ayu`, `night-owl`, `palenight`, `oxocarbon`, `nightfox`, `synthwave`, `matrix`, `inferno`, `deep-space`, `amber`, `arcade`, `screensaver`, `vaporwave`, `blueprint`, `paper`, `phosphor`, `lava`, `candy`, `cava-neon`, `cava-ember`, `cava-aurora`, `cava-mono`, `cava-wave`, `cava-ice`, `cava-sunset`, `cava-vapor`, `cava-forest`, `cava-retro`.
 
 The `cava-` themes use `-B cava` with their own `--cava` settings (bar colors,
 gaps, direction, peaks). They need cava installed; without it they fall back

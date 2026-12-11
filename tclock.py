@@ -946,6 +946,14 @@ THEMES = {
     "rose-pine-dawn":   dict(color="#907aa9", bg="#faf4ed"),
     "everforest":       dict(color="#a7c080", bg="#2d353b", style="smooth"),
     "kanagawa":         dict(color="#7e9cd8", bg="#1f1f28", bgfx="flow"),
+    "gruvbox-light":    dict(color="#af3a03", bg="#fbf1c7", effect="gradient"),
+    "github-dark":      dict(color="#58a6ff", bg="#0d1117"),
+    "github-light":     dict(color="#0969da", bg="#ffffff"),
+    "ayu":              dict(color="#ffcc66", bg="#1f2430"),
+    "night-owl":        dict(color="#82aaff", bg="#011627"),
+    "palenight":        dict(color="#c792ea", bg="#292d3e"),
+    "oxocarbon":        dict(color="#ff7eb6", bg="#161616"),
+    "nightfox":         dict(color="#63cdcf", bg="#192330"),
     "synthwave":        dict(color="#ff7edb", bg="#262335", style="double", bgfx="gradient"),
     "matrix":           dict(color="#00ff41", bg="#0d0208", bgfx="matrix"),
     "inferno":          dict(color="#ffb000", bg="#140700", effect="gradient", bgfx="fire"),
@@ -953,6 +961,12 @@ THEMES = {
     "amber":            dict(color="#ffb000", bg="#1a1000", style="crt"),
     "arcade":           dict(color="#00e5ff", bg="#120024", style="seg", bgfx="tubes"),
     "screensaver":      dict(color="white", bg="black", style="lcd", bgfx="dvd"),
+    "vaporwave":        dict(color="#ff71ce", bg="#1a1033", style="shadow", effect="rainbow", bgfx="gradient"),
+    "blueprint":        dict(color="#f0f6ff", bg="#10427a", style="outline"),
+    "paper":            dict(color="#2b2b2b", bg="#f4efe6", style="smooth"),
+    "phosphor":         dict(color="#33ff66", bg="#031a0a", style="crt"),
+    "lava":             dict(color="#ff5a1f", bg="#1a0500", bgfx="flow"),
+    "candy":            dict(color="#ff9ad5", bg="#2a1f3d", style="smooth", effect="rainbow", vivid=30),
     # cava's bars behind the clock (with the cava settings too; without cava installed, a gradient)
     "cava-neon":        dict(color="#ff7edb", bg="#1a1426", style="double", bgfx="cava",
                              cava="fx=gradient,color=#ff7edb+#36f9f6,peaks=on"),
@@ -965,12 +979,20 @@ THEMES = {
     "cava-wave":        dict(color="#ffd59e", bg="#03263a", style="smooth", bgfx="cava",
                              cava="fx=gradient,color=#0e7c86+#c8fff4,gap=0,smooth=80,peaks=on"),
     "cava-ice":         dict(color="#eaf6ff", bg="#06121f", style="outline", bgfx="cava",
-                             cava="dir=down,fx=gradient,color=#f2faff+#3d7fd1,peaks=on"),
+                             cava="dir=down,fx=gradient,color=#f2faff+#3d7fd1,peaks=on"),    "cava-sunset":      dict(color="#ffd1a6", bg="#1d0f2a", bgfx="cava",
+                             cava="fx=gradient,color=#ff8a3d+#e0459b,smooth=70"),
+    "cava-vapor":       dict(color="#ff71ce", bg="#1a1033", style="shadow", bgfx="cava",
+                             cava="fx=rainbow,peaks=on"),
+    "cava-forest":      dict(color="#e3f2c1", bg="#0f1a12", style="smooth", bgfx="cava",
+                             cava="dir=center,fx=gradient,color=#3f6b2a+#a8e063,smooth=60"),
+    "cava-retro":       dict(color="#39ff6a", bg="#000000", style="crt", bgfx="cava",
+                             cava="bars=16,gap=2,fx=gradient,color=#2bd65a+#ff3b30,peaks=on"),
 }
 THEME_ALIASES = {"tokyonight": "tokyo-night", "onedark": "one-dark", "rosepine": "rose-pine",
                  "rosepine-dawn": "rose-pine-dawn", "catppuccin-mocha": "catppuccin",
                  "gruvbox-dark": "gruvbox", "solarized": "solarized-dark",
-                 "synthwave-84": "synthwave", "synthwave84": "synthwave"}
+                 "synthwave-84": "synthwave", "synthwave84": "synthwave", "ayu-mirage": "ayu",
+                 "nightowl": "night-owl", "material-palenight": "palenight"}
 
 
 def find_theme(name):

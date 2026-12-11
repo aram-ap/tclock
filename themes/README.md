@@ -143,6 +143,70 @@ Sets `-c #a7c080` `--bg #2d353b` `-s smooth`.
 
 Sets `-c #7e9cd8` `--bg #1f1f28` `-B flow`.
 
+### gruvbox-light
+
+[Gruvbox](https://github.com/morhetz/gruvbox) light: deep orange fading on its cream.
+
+![tclock --theme gruvbox-light](images/gruvbox-light.svg)
+
+Sets `-c #af3a03` `--bg #fbf1c7` `-e gradient`.
+
+### github-dark
+
+[GitHub](https://primer.style/foundations/color) dark: its link blue on the dark canvas.
+
+![tclock --theme github-dark](images/github-dark.svg)
+
+Sets `-c #58a6ff` `--bg #0d1117`.
+
+### github-light
+
+[GitHub](https://primer.style/foundations/color) light: its blue on white.
+
+![tclock --theme github-light](images/github-light.svg)
+
+Sets `-c #0969da` `--bg #ffffff`.
+
+### ayu
+
+[Ayu](https://github.com/ayu-theme/ayu-colors) Mirage: its warm yellow accent on slate.
+
+![tclock --theme ayu](images/ayu.svg)
+
+Sets `-c #ffcc66` `--bg #1f2430`.
+
+### night-owl
+
+[Night Owl](https://github.com/sdras/night-owl-vscode-theme): soft blue on deep navy.
+
+![tclock --theme night-owl](images/night-owl.svg)
+
+Sets `-c #82aaff` `--bg #011627`.
+
+### palenight
+
+[Material Palenight](https://github.com/material-theme/vsc-material-theme): purple on its muted indigo.
+
+![tclock --theme palenight](images/palenight.svg)
+
+Sets `-c #c792ea` `--bg #292d3e`.
+
+### oxocarbon
+
+[Oxocarbon](https://github.com/nyoom-engineering/oxocarbon.nvim), from IBM Carbon: pink on near-black.
+
+![tclock --theme oxocarbon](images/oxocarbon.svg)
+
+Sets `-c #ff7eb6` `--bg #161616`.
+
+### nightfox
+
+[Nightfox](https://github.com/EdenEast/nightfox.nvim): teal on its blue-black.
+
+![tclock --theme nightfox](images/nightfox.svg)
+
+Sets `-c #63cdcf` `--bg #192330`.
+
 ### synthwave
 
 [SynthWave '84](https://github.com/robb0wen/synthwave-vscode): neon pink double-line digits on a purple gradient.
@@ -199,6 +263,54 @@ White LCD digits bouncing around like a screensaver, a new color at every edge.
 
 Sets `-c white` `--bg black` `-s lcd` `-B dvd`.
 
+### vaporwave
+
+Pink shadowed digits in a rainbow over a gradient: the vaporwave look.
+
+![tclock --theme vaporwave](images/vaporwave.gif)
+
+Sets `-c #ff71ce` `--bg #1a1033` `-s shadow` `-e rainbow` `-B gradient`.
+
+### blueprint
+
+White outline digits on blueprint blue, like a technical drawing.
+
+![tclock --theme blueprint](images/blueprint.svg)
+
+Sets `-c #f0f6ff` `--bg #10427a` `-s outline`.
+
+### paper
+
+Ink-black smooth digits on warm off-white paper: a calm light theme.
+
+![tclock --theme paper](images/paper.svg)
+
+Sets `-c #2b2b2b` `--bg #f4efe6` `-s smooth`.
+
+### phosphor
+
+A green-screen monitor: green CRT digits on black, a pair for amber.
+
+![tclock --theme phosphor](images/phosphor.svg)
+
+Sets `-c #33ff66` `--bg #031a0a` `-s crt`.
+
+### lava
+
+Red-orange digits over a slow, warm flow.
+
+![tclock --theme lava](images/lava.gif)
+
+Sets `-c #ff5a1f` `--bg #1a0500` `-B flow`.
+
+### candy
+
+Rounded digits in a pastel rainbow on dusky purple.
+
+![tclock --theme candy](images/candy.gif)
+
+Sets `-c #ff9ad5` `--bg #2a1f3d` `-s smooth` `-e rainbow` `-V 30`.
+
 ### cava-neon
 
 Neon pink double-line digits over cava's bars, fading from pink to cyan as they rise, with peak caps.
@@ -246,6 +358,38 @@ Frosty white outline digits under cava's bars hanging from the top like icicles,
 ![tclock --theme cava-ice](images/cava-ice.gif)
 
 Sets `-c #eaf6ff` `--bg #06121f` `-s outline` `-B cava` `--cava dir=down,fx=gradient,color=#f2faff+#3d7fd1,peaks=on`.
+
+### cava-sunset
+
+Peach digits over cava's bars rising from a purple dusk, orange into magenta, smoothed.
+
+![tclock --theme cava-sunset](images/cava-sunset.gif)
+
+Sets `-c #ffd1a6` `--bg #1d0f2a` `-B cava` `--cava fx=gradient,color=#ff8a3d+#e0459b,smooth=70`.
+
+### cava-vapor
+
+Vaporwave pink shadowed digits over rainbow cava bars with peak caps.
+
+![tclock --theme cava-vapor](images/cava-vapor.gif)
+
+Sets `-c #ff71ce` `--bg #1a1033` `-s shadow` `-B cava` `--cava fx=rainbow,peaks=on`.
+
+### cava-forest
+
+Pale green smooth digits in cava's bars growing both ways from the middle, moss into lime.
+
+![tclock --theme cava-forest](images/cava-forest.gif)
+
+Sets `-c #e3f2c1` `--bg #0f1a12` `-s smooth` `-B cava` `--cava dir=center,fx=gradient,color=#3f6b2a+#a8e063,smooth=60`.
+
+### cava-retro
+
+An old stereo's display: green CRT digits over 16 chunky cava bars, green rising to red, with peak caps.
+
+![tclock --theme cava-retro](images/cava-retro.gif)
+
+Sets `-c #39ff6a` `--bg #000000` `-s crt` `-B cava` `--cava bars=16,gap=2,fx=gradient,color=#2bd65a+#ff3b30,peaks=on`.
 
 ## Making the images
 
