@@ -210,6 +210,17 @@ Position the display on a 3x3 grid. The default is
 (centered). See
 .BR ANCHORS .
 .TP
+.BI \-\-offset " X\fR[,\fIY\fR]"
+Move the display
+.I X
+columns right and
+.I Y
+rows down from where its anchor puts it (negative numbers move it left or
+up), such as
+.BR "\-\-offset \-10,2" .
+It stops at the edges of the terminal. The Shift+arrow keys nudge it the same
+way while running.
+.TP
 .BI \-\-halign " H"
 Set the horizontal position on its own:
 .BR left ,
@@ -501,6 +512,11 @@ Move the display to one of the nine anchors, laid out like a numeric keypad:
 .TP
 .B Arrow keys
 Move the display one step across the same grid, stopping at the edges.
+.TP
+.B Shift+arrow keys
+Nudge the display one row or column from where its anchor puts it, stopping
+at the edges of the terminal. Moving to an anchor (1\-9 or the arrow keys)
+starts from its own place again; Ctrl\-Z undoes a nudge.
 .SH ANCHORS
 The display can sit at any of nine points on the terminal. Each has a short
 name and long aliases:

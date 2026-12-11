@@ -28,6 +28,8 @@ TARGET  11:30am, 17:00, +90m, +1h30m, +2d, -01:30:00 (none: just the clock)
   -s, --style S       digit style (--styles lists them)
   -z, --size N        size, 1-8
   -a, --anchor A      position: tl tc tr ml c mr bl bc br (default c)
+  --offset X[,Y]      move the display X columns right, Y rows down (negative:
+                      left / up) from its position; Shift+arrows nudge it
   --halign H          horizontal position: left, center, right
   --valign V          vertical position: top, middle, bottom
   -A, --align A       line up the lines: left, center, right
@@ -733,6 +735,7 @@ NUMPAD = {  # keys 1-9 pick an anchor, laid out like a numeric keypad
     "1": (2, 0), "2": (2, 1), "3": (2, 2),
 }
 ARROWS = {"UP": (-1, 0), "DOWN": (1, 0), "LEFT": (0, -1), "RIGHT": (0, 1)}
+NUDGES = {"S-" + k: v for k, v in ARROWS.items()}  # Shift-arrows: move the clock one row or column
 HELP_SCROLL = ("UP", "DOWN", "k", "j", "PGUP", "PGDN", "HOME", "END")  # keys that scroll the open help
 # text attributes: flags in the low 8 bits, then a has-color bit, then the
 # color as 24-bit RGB above it
@@ -1120,8 +1123,8 @@ class Screen:
         return h, w
 
     def keys(self, timeout):
-        """Keys pressed within timeout seconds: characters, or UP/DOWN/LEFT/RIGHT,
-        PGUP/PGDN/HOME/END or ESC."""
+        """Keys pressed within timeout seconds: characters, or UP/DOWN/LEFT/RIGHT
+        (S-UP and so on with Shift), PGUP/PGDN/HOME/END or ESC."""
         try:
             if not select.select([self.fd], [], [], timeout)[0]:
                 return []
@@ -1137,7 +1140,9 @@ class Screen:
             if m:  # an escape sequence (or an SGR mouse report): keep the arrows, drop the rest
                 arrow = {"A": "UP", "B": "DOWN", "C": "RIGHT", "D": "LEFT", "H": "HOME", "F": "END"}.get(m[2])
                 if m[2] == "~":  # PgUp, PgDn, Home and End as most terminals send them
-                    arrow = {"5": "PGUP", "6": "PGDN", "1": "HOME", "7": "HOME", "4": "END", "8": "END"}.get(m[1])
+                    arrow = {"5": "PGUP", "6": "PGDN", "1": "HOME", "7": "HOME", "4": "END", "8": "END"}.get(m[1].split(";")[0])
+                elif arrow in ARROWS and m[1].split(";")[-1:] == ["2"]:  # Shift: ESC [ 1 ; 2 A
+                    arrow = "S-" + arrow
                 if arrow: keys.append(arrow)
                 i += m.end()
             else:
@@ -1275,6 +1280,7 @@ HELP = [
     ("", "4 5 6 = middle left / center / right"),
     ("", "1 2 3 = bottom left / center / right"),
     ("arrows", "move one step"),
+    ("Shift-arrows", "nudge one row / column"),
     ("y", "copy the command for this display"),
     ("?", "show / hide this help"),
 ]
@@ -1303,7 +1309,7 @@ def settings(style, size, shown, color, bg, effect, h12, secs, blink, anchor,
 def command_line(target=None, h12=False, secs=True, blink=False, color="cyan", bg=None, effect="none",
                  bgfx="none", vivid=VIVID, style="block", size=1, anchor=(1, 1), align="center",
                  only=False, nocount=False, prefix=False, simple=False, mono=False, theme=None, useterm=False,
-                 fps=FPS):
+                 fps=FPS, nudge=(0, 0)):
     """The tclock command that starts with the display as it is now: only the
     options that differ from the defaults (or from the theme's, when started
     with one), quoted for the shell. useterm: the terminal's text color, for a
@@ -1328,6 +1334,7 @@ def command_line(target=None, h12=False, secs=True, blink=False, color="cyan", b
     add(style != d["style"], "-s", style)
     add(size != 1 and style not in FIXED, "-z", str(size))
     add(anchor != (1, 1), "-a", next(k for k, v in ANCHORS.items() if v == anchor))
+    add(nudge != (0, 0), "--offset", f"{nudge[1]},{nudge[0]}")
     add(align != "center", "-A", align)
     counting = bool(target) and not nocount  # O hid the countdown: the same as no target
     add(only and counting, "-o")
@@ -2049,7 +2056,8 @@ def fmt_clock(now, h12, secs=True):
 
 def main(scr, spec, color, h12, anchor, simple=False, prefix=False, style="block", size=1,
          noinput=False, mono=False, secs=True, blink=False, bg=None, only=False, effect="none",
-         bgfx="none", align="center", vivid=VIVID, target=None, theme=None, useterm=False, fps=FPS):
+         bgfx="none", align="center", vivid=VIVID, target=None, theme=None, useterm=False, fps=FPS,
+         offset=(0, 0)):
     """Run the clock until q. Returns the command copied with y, if any, to be
     printed once the screen is back to normal."""
     scr.bg = bg_rgb(bg) if bg else None
@@ -2069,8 +2077,9 @@ def main(scr, spec, color, h12, anchor, simple=False, prefix=False, style="block
     copied, notice = None, ("", 0)  # y: the command copied, and a note about it until a time
     # Ctrl-Z / Ctrl-Y: the settings before each change, and the ones undone
     look = lambda: (own_color if bgfx == "dvd" else color, bg, style, size, effect, bgfx, vivid, anchor,
-                    align, h12, secs, blink, prefix, only, nocount, inverted, theme)
+                    align, h12, secs, blink, prefix, only, nocount, inverted, theme, nudge)
     undo, redo, last = [], [], None
+    nudge = shown_nudge = offset  # --offset and Shift-arrows: rows and columns from the anchor's place (and as drawn, on screen)
     inverted = None  # after i: ((color, bg) before, (color, bg) after), so a second i restores exactly
     next_frame = time.monotonic()
     while True:
@@ -2095,7 +2104,7 @@ def main(scr, spec, color, h12, anchor, simple=False, prefix=False, style="block
                 if src:
                     dst.append(look())
                     (color, bg, style, size, effect, new_fx, vivid, anchor, align, h12, secs, blink,
-                     prefix, only, nocount, inverted, theme) = src.pop()
+                     prefix, only, nocount, inverted, theme, nudge) = src.pop()
                     shown, own_color = size, color
                     if new_fx != bgfx: backdrop = Backdrop(new_fx)
                     bgfx = new_fx
@@ -2117,7 +2126,7 @@ def main(scr, spec, color, h12, anchor, simple=False, prefix=False, style="block
             if k == "y":  # copy the command for this display (OSC 52: the terminal's clipboard)
                 copied = command_line(target, h12, secs, blink, own_color if bgfx == "dvd" else color, bg,
                                       effect, bgfx, vivid, style, size, anchor, align, only, nocount,
-                                      prefix, simple, mono, theme, useterm, fps)
+                                      prefix, simple, mono, theme, useterm, fps, shown_nudge)
                 scr.write("\x1b]52;c;" + base64.b64encode(copied.encode()).decode() + "\x07")
                 notice = ("copied: " + copied, time.monotonic() + 3)
             # c / r work through the named colors (from a custom color, c starts at the first)
@@ -2197,10 +2206,13 @@ def main(scr, spec, color, h12, anchor, simple=False, prefix=False, style="block
                 bigger = min(MAX_SIZE, shown + 1)
                 size = shown = bigger if fits(build(bigger, prefix)) else shown
             if k in ("-", "_"): size = shown = max(1, shown - 1)
-            if k in NUMPAD: anchor = NUMPAD[k]
+            if k in NUMPAD: anchor, nudge = NUMPAD[k], (0, 0)
             if k in ARROWS:
                 dy, dx = ARROWS[k]
-                anchor = (min(2, max(0, anchor[0] + dy)), min(2, max(0, anchor[1] + dx)))
+                anchor, nudge = (min(2, max(0, anchor[0] + dy)), min(2, max(0, anchor[1] + dx))), (0, 0)
+            if k in NUDGES:
+                dy, dx = NUDGES[k]
+                nudge = (shown_nudge[0] + dy, shown_nudge[1] + dx)  # at an edge, it stops there
             now_look = look()
             if now_look != last:  # a change: it can be undone, and what was undone is gone
                 undo.append(last)
@@ -2215,7 +2227,7 @@ def main(scr, spec, color, h12, anchor, simple=False, prefix=False, style="block
                                not only, bool(spec) and not nocount, prefix, bgfx, align, vivid, theme)
             command = command_line(target, h12, secs, blink, own_color if bgfx == "dvd" else color, bg,
                                    effect, bgfx, vivid, style, size, anchor, align, only, nocount,
-                                   prefix, simple, mono, theme, useterm, fps)
+                                   prefix, simple, mono, theme, useterm, fps, shown_nudge)
             marks = help_marks(inverted is not None, h12, prefix, not only, bool(spec) and not nocount,
                                secs, blink, effect, anchor)
             view, cells, help_most = help_view(attr, h, w, current, command, marks, help_scroll)
@@ -2232,7 +2244,10 @@ def main(scr, spec, color, h12, anchor, simple=False, prefix=False, style="block
         else:
             lines = build(1, False)
         bh, bw = len(lines), max(len(l[0]) for l in lines)
-        rect = backdrop.advance(time.monotonic(), h, w, (*block_at(h, w, bh, bw, anchor), bh, bw))
+        by, bx = block_at(h, w, bh, bw, anchor)
+        y0, x0 = min(max(0, h - bh), max(0, by + nudge[0])), min(max(0, w - bw), max(0, bx + nudge[1]))
+        shown_nudge = (y0 - by, x0 - bx)
+        rect = backdrop.advance(time.monotonic(), h, w, (y0, x0, bh, bw))
         if backdrop.bounced:  # dvd: a new color at every edge (from the next frame)
             color = random.choice([c for c in shown_colors if c != color] or shown_colors)
         place(grid, lines, anchor, rect[:2], align)
@@ -2520,6 +2535,7 @@ def completion_options():
         (["--cava"], "cava's bars: bars=, gap=, dir=, sens=, smooth=, fx=, color=, peaks=",
          ["bars=auto", "gap=0", "gap=1", "gap=2", "dir=up", "dir=down", "dir=center", "sens=auto", "smooth=50"]
          + [f"fx={f}" for f in CAVA_FX[1:]] + ["color=", "peaks=on"]),
+        (["--offset"], "columns right[,rows down] from the anchor", None),
         (["--fps"], "most frames a second", ["10", "30", "60", "120", "144", "240"]),
         (["--print"], "print once and exit", None), (["--watch"], "print every second", None),
         (["--completions"], "print a shell completion script", ["bash", "zsh", "fish"]),
@@ -2585,6 +2601,7 @@ def cli():
     theme, given = None, set()  # --theme, and which of its settings the command line gave too
     useterm = False  # --useterm: the terminal's own text color and background
     fps = FPS  # --fps: the most frames a second
+    offset = (0, 0)  # --offset X,Y: (rows, columns) from the anchor's place
     while args:
         a = args.pop(0)
         given.add({"-r": "color", "-c": "color", "--bg": "bg", "-s": "style", "--style": "style", "-e": "effect",
@@ -2605,6 +2622,12 @@ def cli():
             if isinstance(cava, str):
                 sys.exit(cava)
             CAVA.settings = cava
+        elif a == "--offset":
+            m = re.fullmatch(r"\s*([+-]?\d+)\s*(?:,\s*([+-]?\d+)\s*)?", args.pop(0) if args else "")
+            if not m:
+                sys.exit("tclock: --offset takes columns right, and rows down after a comma "
+                         "(negative: left / up), e.g. --offset 4 or --offset -10,2")
+            offset = (int(m[2] or 0), int(m[1]))
         elif a == "--fps":
             if not args or not args[0].isdigit() or int(args[0]) < 1:
                 sys.exit("tclock: --fps takes a number of frames a second, 1 or more")
@@ -2725,7 +2748,8 @@ def cli():
     try:
         with Screen(interactive=not noinput) as scr:  # with --noinput, Ctrl-Z still suspends
             copied = main(scr, spec, color, h12, position, simple, prefix, style, size, noinput, mono,
-                          secs, blink, bg, only, effect, bgfx, align, vivid, target, theme, useterm, fps)
+                          secs, blink, bg, only, effect, bgfx, align, vivid, target, theme, useterm, fps,
+                          offset)
         if copied:  # y: also in the scrollback, for terminals without clipboard access
             print(copied)
     except KeyboardInterrupt:  # Ctrl-C: the only way out with --noinput
