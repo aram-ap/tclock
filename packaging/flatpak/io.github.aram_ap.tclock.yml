@@ -3,7 +3,8 @@ runtime: org.freedesktop.Platform
 runtime-version: '25.08'
 sdk: org.freedesktop.Sdk
 command: tclock
-finish-args: []   # no network, no filesystem access needed
+finish-args:
+  - --socket=session-bus   # --media reads MPRIS players on the session bus
 modules:
   - name: tclock
     buildsystem: simple

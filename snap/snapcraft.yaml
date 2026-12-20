@@ -1,6 +1,6 @@
 name: tclock
 base: core24
-version: "0.10.8"
+version: "0.10.9"
 summary: Terminal clock with a countdown to a target time
 description: |
   A tty-clock-style terminal clock. Shows the current time in big block digits
@@ -13,8 +13,16 @@ confinement: strict
 apps:
   tclock:
     command: bin/tclock
+    plugs:
+      - session-dbus
     environment:
       TERMINFO_DIRS: $SNAP/lib/terminfo:$SNAP/usr/share/terminfo:/lib/terminfo:/usr/share/terminfo
+
+plugs:
+  session-dbus:
+    interface: dbus
+    bus: session
+    name: org.freedesktop.DBus
 
 parts:
   tclock:

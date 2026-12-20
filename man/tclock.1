@@ -3,7 +3,7 @@
 tclock \- terminal clock with an optional countdown to a target time
 .SH SYNOPSIS
 .B tclock
-[\fB\-12\fR|\fB\-24\fR] [\fB\-f\fR \fIFORMAT\fR] [\fB\-b\fR] [\fB\-c\fR \fICOLOR\fR|\fB\-r\fR] [\fB\-\-bg\fR \fICOLOR\fR] [\fB\-\-theme\fR \fINAME\fR] [\fB\-\-useterm\fR] [\fB\-e\fR \fIEFFECT\fR] [\fB\-B\fR \fIEFFECT\fR] [\fB\-V\fR \fIN\fR] [\fB\-s\fR \fISTYLE\fR] [\fB\-z\fR \fISIZE\fR] [\fB\-a\fR \fIANCHOR\fR] [\fB\-\-halign\fR \fIH\fR] [\fB\-\-valign\fR \fIV\fR] [\fB\-A\fR \fIALIGN\fR] [\fB\-o\fR] [\fB\-\-simple\fR] [\fB\-\-noinput\fR] [\fB\-\-mono\fR] [\fB\-T\fR] [\fITARGET\fR]
+[\fB\-12\fR|\fB\-24\fR] [\fB\-f\fR \fIFORMAT\fR] [\fB\-b\fR] [\fB\-c\fR \fICOLOR\fR|\fB\-r\fR] [\fB\-\-bg\fR \fICOLOR\fR] [\fB\-\-theme\fR \fINAME\fR] [\fB\-\-useterm\fR] [\fB\-e\fR \fIEFFECT\fR] [\fB\-B\fR \fIEFFECT\fR] [\fB\-V\fR \fIN\fR] [\fB\-s\fR \fISTYLE\fR] [\fB\-z\fR \fISIZE\fR] [\fB\-a\fR \fIANCHOR\fR] [\fB\-\-halign\fR \fIH\fR] [\fB\-\-valign\fR \fIV\fR] [\fB\-A\fR \fIALIGN\fR] [\fB\-o\fR] [\fB\-\-simple\fR] [\fB\-\-media\fR] [\fB\-\-noinput\fR] [\fB\-\-mono\fR] [\fB\-T\fR] [\fITARGET\fR]
 .br
 .B tclock
 \fB\-\-print\fR | \fB\-\-watch\fR [\fB\-12\fR|\fB\-24\fR] [\fB\-f\fR \fIFORMAT\fR] [\fB\-o\fR] [\fB\-\-simple\fR] [\fB\-T\fR] [\fB\-s\fR \fISTYLE\fR [\fB\-z\fR \fISIZE\fR] [\fB\-c\fR \fICOLOR\fR|\fB\-r\fR] [\fB\-\-bg\fR \fICOLOR\fR] [\fB\-e\fR \fIEFFECT\fR] [\fB\-A\fR \fIALIGN\fR]] [\fITARGET\fR]
@@ -280,6 +280,31 @@ and
 .B \-a
 as usual.
 .TP
+.B \-\-media
+Show the playing track under the clock: a play or pause icon, then
+.B Title \(bu Artist ,
+and elapsed and total time. On a wide terminal the time sits on the same
+line; on a narrow one it goes underneath. The title uses the digit color;
+the icon, artist and time are dimmer. Title and artist share a window of at
+least 32 columns, or as wide as the clock if that is wider, and never wider
+than the terminal. Text that does not fit stays in that window, holds at the
+start, then slides in place. A paused or stopped player keeps showing its last track;
+the lines hide only when no player is open. While tclock runs,
+.B m
+toggles this.
+.B \-\-simple
+still hides it unless
+.B \-\-media
+was given, or
+.B m
+turns it on. On Linux the track comes from MPRIS players such as Spotify,
+browsers and VLC; on macOS, from Music and Spotify.
+.B \-\-print
+and
+.B \-\-watch
+ignore
+.BR \-\-media .
+.TP
 .B \-\-noinput
 Ignore the keyboard. None of the keys under
 .B KEYS
@@ -511,6 +536,10 @@ Toggle between hh:mm:ss and hh:mm.
 .TP
 .B b
 Toggle the blinking seconds colon.
+.TP
+.B m
+Show or hide the playing track (like
+.BR \-\-media ).
 .TP
 .B s
 Step to the next digit style.
@@ -881,6 +910,7 @@ tclock +2d
 tclock \-\-simple \-01:30:00
 tclock \-s text \-e rainbow
 tclock \-B fire \-s blocks
+tclock \-\-media
 tclock \-\-print \-o 17:00
 tclock \-\-watch \-f hh:mm
 tclock \-\-print \-s blocks

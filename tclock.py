@@ -36,6 +36,7 @@ TARGET  11:30am, 17:00, +90m, +1h30m, +2d, -01:30:00 (none: just the clock)
   -o                  countdown only (long form: --countdown-only)
   -T, --use-t         countdown as T-HH:MM:SS
   --simple            no labels or hints
+  --media             show the playing track under the clock (m toggles it)
   --noinput           ignore the keyboard (quit with Ctrl-C)
   --nocava            never run cava (cava themes use a gradient instead)
   --mono              fixed-width hour digits
@@ -49,7 +50,7 @@ Keys: press ? while running (y copies the command for what's on screen,
 Ctrl-R randomizes the look, Ctrl-Z / Ctrl-Y undo and redo).
 More: man tclock, or the README.
 """
-import base64, colorsys, functools, math, os, random, re, select, shlex, signal, sys, termios, time, tty
+import base64, colorsys, functools, json, math, os, random, re, select, shlex, signal, sys, termios, time, tty
 from datetime import datetime, timedelta
 
 DIGITS = {
@@ -728,7 +729,7 @@ X256 = dict(  # 256-color cube indices; ignore the terminal theme's ANSI palette
     coral=203, salmon=209, sky=117, mint=121, lavender=183, indigo=63,
     brown=130, gray=245, black=240,
 )
-VERSION = "0.10.8"
+VERSION = "0.10.9"
 # anchor = (row, col) on a 3x3 grid; 0=top/left, 1=middle, 2=bottom/right
 ANCHORS = {
     "tl": (0, 0), "tc": (0, 1), "tr": (0, 2),
@@ -1296,18 +1297,24 @@ def place(grid, lines, anchor, at=None, align="center"):
 
     Each line is (text, attr) or (text, attr, dim): characters in dim are drawn
     dimmed and without bold (bold and dim cancel out in many terminals).
+    A fourth item, if present, is (start, length) spans drawn in the line's
+    color, not dimmed.
     """
     h, w = len(grid), len(grid[0])
     bw = max(len(line[0]) for line in lines)
     bh = len(lines)
     y, x = at or block_at(h, w, bh, bw, anchor)
-    for i, (t, attr, *dim) in enumerate(lines):
+    for i, (t, attr, *rest) in enumerate(lines):
         if y + i >= h: break
         pad = {"left": 0, "right": bw - len(t)}.get(align, (bw - len(t)) // 2)
-        dim = dim[0] if dim else ""
+        dim = rest[0] if rest else ""
+        plain = rest[1] if len(rest) > 1 else ()
         dim_attr = (attr & ~BOLD) | DIM
+        plain_attr = attr & ~DIM
+        plain_at = {j for start, n in plain for j in range(start, start + n)}
         for j, ch in enumerate(t[: max(0, w - x - pad)]):
-            grid[y + i][x + pad + j] = ("█" if ch == SIDE else ch, dim_attr if ch in dim else attr)
+            a = plain_attr if j in plain_at else (dim_attr if ch in dim else attr)
+            grid[y + i][x + pad + j] = ("█" if ch == SIDE else ch, a)
     return y, x, bh, bw
 
 
@@ -1324,6 +1331,7 @@ HELP = [
     ("o / O", "clock: on / off · countdown: on / off"),
     ("f", "toggle hh:mm:ss / hh:mm"),
     ("b", "blinking seconds colon: on / off"),
+    ("m", "now playing: on / off"),
     ("s / S", "next / previous digit style"),
     ("e", "color effect: none / gradient / rainbow"),
     ("B", "next background effect"),
@@ -1351,20 +1359,22 @@ def color_name(c):
 
 
 def settings(style, size, shown, color, bg, effect, h12, secs, blink, anchor,
-             clock=True, countdown=False, prefix=False, bgfx="none", align="center", vivid=VIVID, theme=None):
+             clock=True, countdown=False, prefix=False, bgfx="none", align="center", vivid=VIVID, theme=None,
+             media=False):
     """What the keys have set right now, as (name, value) pairs for the help."""
     onoff = lambda b: "on" if b else "off"
     return [("theme", theme or "none"), ("style", style), ("size", f"{shown}" + (f" (of {size})" if shown < size else "")),
             ("color", color_name(color)), ("background", color_name(bg) if bg else "clear"),
             ("effect", effect), ("bg effect", bgfx), ("vivid", vivid), ("format", ("12h " if h12 else "24h ") + ("hh:mm:ss" if secs else "hh:mm")),
             ("blink", onoff(blink)), ("position", ANCHOR_NAMES[anchor]), ("align", align),
-            ("clock", onoff(clock)), ("countdown", onoff(countdown) + (" (T-)" if countdown and prefix else ""))]
+            ("clock", onoff(clock)), ("countdown", onoff(countdown) + (" (T-)" if countdown and prefix else "")),
+            ("now playing", onoff(media))]
 
 
 def command_line(target=None, h12=False, secs=True, blink=False, color="cyan", bg=None, effect="none",
                  bgfx="none", vivid=VIVID, style="block", size=1, anchor=(1, 1), align="center",
                  only=False, nocount=False, prefix=False, simple=False, mono=False, theme=None, useterm=False,
-                 fps=FPS, nudge=(0, 0), full=False, cava_given=""):
+                 fps=FPS, nudge=(0, 0), full=False, cava_given="", media=False):
     """The tclock command that starts with the display as it is now: only the
     options that differ from the defaults (or from the theme's, when started
     with one), quoted for the shell. useterm: the terminal's text color, for a
@@ -1398,6 +1408,7 @@ def command_line(target=None, h12=False, secs=True, blink=False, color="cyan", b
     add(only and counting, "-o")
     add(prefix and counting, "-T")
     add(simple, "--simple")
+    add(media, "--media")
     add(mono, "--mono")
     add(Cava.disabled, "--nocava")
     add(fps != FPS, "--fps", str(fps))
@@ -1527,13 +1538,13 @@ def help_view(attr, h, w, current=(), command="", marks=None, scroll=0):
     return out, cells, most
 
 
-def help_marks(inverted, h12, prefix, clock, counting, secs, blink, effect, anchor):
+def help_marks(inverted, h12, prefix, clock, counting, secs, blink, effect, anchor, media=False):
     """The options now in effect in the help's descriptions, to draw bold and
     underlined: HELP row -> [(word, which occurrence of it in the row)]."""
     onoff = lambda on, k=0: ("on" if on else "off", k)
     marks = {"i": [onoff(inverted)], "t": [("12h" if h12 else "24h", 0)], "T": [onoff(prefix)],
              "o / O": [onoff(clock), onoff(counting, 1)], "f": [("hh:mm:ss" if secs else "hh:mm", 0)],
-             "b": [onoff(blink)], "e": [(effect, 0)]}
+             "b": [onoff(blink)], "m": [onoff(media)], "e": [(effect, 0)]}
     rows = {i: marks[k] for i, (k, _) in enumerate(HELP) if k in marks}
     first = next(i for i, (k, _) in enumerate(HELP) if k == "1-9") + 1  # the numpad rows below 1-9
     rows[first + anchor[0]] = [(("top", "middle", "bottom")[anchor[0]], 0),
@@ -1818,6 +1829,343 @@ class Cava:
 
 
 CAVA = Cava()
+
+MEDIA_PLAY, MEDIA_PAUSE = "▶", "⏸"  # media-control icons: pause while playing, play while paused
+MEDIA_SEP = " · "  # between title and artist
+MEDIA_TITLE_MIN = 32  # title window, unless the clock is wider or the terminal narrower
+MEDIA_GAP = "   "  # between the end of a scrolling title and its start again
+MEDIA_MARQUEE = 0.25  # seconds per column: about 4 steps a second
+MEDIA_HOLD = 1.0  # seconds the start of a long title stays still before it slides
+MEDIA_POLL = 1.0
+MPRIS_PATH = "/org/mpris/MediaPlayer2"
+MPRIS_PLAYER = "org.mpris.MediaPlayer2.Player"
+MPRIS_RANK = {"Playing": 0, "Paused": 1, "Stopped": 2}
+
+
+def _media_cmd(*cmd, timeout=0.5):
+    """A media query's stdout, stripped, or "" if the command is missing or fails."""
+    import subprocess
+    try:
+        p = subprocess.run(cmd, capture_output=True, text=True, timeout=timeout)
+        return p.stdout.strip() if p.returncode == 0 else ""
+    except (OSError, subprocess.SubprocessError):
+        return ""
+
+
+def fmt_media_time(seconds):
+    """m:ss, or h:mm:ss from an hour on. None is --:--."""
+    if seconds is None:
+        return "--:--"
+    seconds = max(0, int(seconds))
+    h, rem = divmod(seconds, 3600)
+    m, s = divmod(rem, 60)
+    return f"{h}:{m:02d}:{s:02d}" if h else f"{m}:{s:02d}"
+
+
+def track_label(title, artist):
+    """Title · Artist, or whichever is present, or Unknown."""
+    title, artist = (title or "").strip(), (artist or "").strip()
+    if title and artist:
+        return f"{title}{MEDIA_SEP}{artist}"
+    return title or artist or "Unknown"
+
+
+def marquee(text, width, t):
+    """text in a window of width columns: still if it fits, else held at the
+    start, then sliding left and wrapping with a short gap."""
+    if width <= 0:
+        return ""
+    if len(text) <= width:
+        return text
+    loop = text + MEDIA_GAP
+    cycle = MEDIA_HOLD + len(loop) * MEDIA_MARQUEE
+    u = t % cycle
+    i = 0 if u < MEDIA_HOLD else int((u - MEDIA_HOLD) / MEDIA_MARQUEE) % len(loop)
+    return (loop + loop)[i:i + width]
+
+
+def media_times(snap):
+    """Elapsed / total time for the current track."""
+    pos, length = snap.get("position"), snap.get("length")
+    if pos is None and length is None:
+        return "--:--"
+    if length is None:
+        return fmt_media_time(pos)
+    if pos is None:
+        return f"--:-- / {fmt_media_time(length)}"
+    return f"{fmt_media_time(pos)} / {fmt_media_time(length)}"
+
+
+def media_caption(snap, clock_w, term_w, t):
+    """The track line: icon, then title · artist in a window of at most the
+    clock width (at least 32 columns). Text that does not fit slides in that
+    window. Returns (text, plain start, plain length)."""
+    title = (snap.get("title") or "").strip()
+    artist = (snap.get("artist") or "").strip()
+    if not title:
+        title, artist = artist or "Unknown", ""
+    label = track_label(title, artist)
+    icon = MEDIA_PAUSE if snap.get("status") == "Playing" else MEDIA_PLAY
+    head = f"{icon} "
+    room = max(1, term_w - 2 - len(head))
+    budget = max(1, min(max(MEDIA_TITLE_MIN, clock_w - len(head)), room))
+    shown = label if len(label) <= budget else marquee(label, budget, t)
+    # still: title in the plain color. sliding: the whole window, so the
+    # moving text stays readable.
+    plain = len(title) if len(label) <= budget else len(shown)
+    return head + shown, len(head), plain
+
+
+def media_block(snap, clock_w, term_w, attr, t):
+    """The media lines under the clock, or [] when no player is open.
+    Time sits on the same line when the terminal is wide enough."""
+    if not snap:
+        return []
+    caption, start, n = media_caption(snap, clock_w, term_w, t)
+    times = media_times(snap)
+    dim = attr | TEXT | DIM
+    one = f"{caption}  {times}"
+    if len(one) <= term_w - 2:
+        return [("", 0), (one, dim, "", ((start, n),))]
+    return [("", 0), (caption, dim, "", ((start, n),)), (times, dim)]
+
+
+def _us_seconds(v):
+    """MPRIS microseconds as seconds, or None."""
+    try:
+        n = int(v)
+    except (TypeError, ValueError):
+        return None
+    return n / 1_000_000 if n >= 0 else None
+
+
+def _meta_field(meta, key):
+    """A Metadata value: busctl --json wraps each as {type, data}."""
+    v = meta.get(key) if isinstance(meta, dict) else None
+    if isinstance(v, dict) and "data" in v:
+        return v["data"]
+    return v
+
+
+def _artist_text(v):
+    if isinstance(v, (list, tuple)):
+        return ", ".join(str(a).strip() for a in v if str(a).strip())
+    return str(v).strip() if v else ""
+
+
+def _busctl_json(*args):
+    out = _media_cmd("busctl", "--user", "--json=short", *args)
+    if not out:
+        return None
+    try:
+        return json.loads(out)
+    except ValueError:
+        return None
+
+
+def _mpris_names():
+    """Session-bus names of MPRIS players."""
+    data = _busctl_json("list", "--no-legend")
+    if isinstance(data, list):
+        return [d["name"] for d in data if isinstance(d, dict)
+                and str(d.get("name", "")).startswith("org.mpris.MediaPlayer2.")]
+    out = _media_cmd("busctl", "--user", "list", "--no-legend")
+    if out:
+        names = []
+        for line in out.splitlines():
+            parts = line.split()
+            if parts and parts[0].startswith("org.mpris.MediaPlayer2."):
+                names.append(parts[0])
+        if names or "org.mpris" not in out:
+            return names
+    out = _media_cmd("gdbus", "call", "--session", "--dest", "org.freedesktop.DBus",
+                     "--object-path", "/org/freedesktop/DBus", "--method",
+                     "org.freedesktop.DBus.ListNames")
+    if not out:
+        out = _media_cmd("dbus-send", "--session", "--print-reply", "--dest=org.freedesktop.DBus",
+                         "/org/freedesktop/DBus", "org.freedesktop.DBus.ListNames")
+    return re.findall(r"org\.mpris\.MediaPlayer2\.[A-Za-z0-9_.:-]+", out)
+
+
+def _mpris_prop(name, prop):
+    """One Player property, as a Python value, or None."""
+    data = _busctl_json("get-property", name, MPRIS_PATH, MPRIS_PLAYER, prop)
+    if isinstance(data, dict) and "data" in data:
+        return data["data"]
+    out = _media_cmd("busctl", "--user", "get-property", name, MPRIS_PATH, MPRIS_PLAYER, prop)
+    if out:
+        if prop == "PlaybackStatus":
+            m = re.search(r'"([^"]*)"', out)
+            return m.group(1) if m else None
+        if prop == "Position":
+            m = re.search(r"-?\d+", out)
+            return int(m.group()) if m else None
+        if prop == "Metadata":
+            return out  # parsed below
+    out = _media_cmd("gdbus", "call", "--session", "--dest", name, "--object-path", MPRIS_PATH,
+                     "--method", "org.freedesktop.DBus.Properties.Get", MPRIS_PLAYER, prop)
+    if not out:
+        out = _media_cmd("dbus-send", "--session", "--print-reply", f"--dest={name}", MPRIS_PATH,
+                         "org.freedesktop.DBus.Properties.Get",
+                         f"string:{MPRIS_PLAYER}", f"string:{prop}")
+    if not out:
+        return None
+    if prop == "PlaybackStatus":
+        m = re.search(r"Playing|Paused|Stopped", out)
+        return m.group() if m else None
+    if prop == "Position":
+        m = re.search(r"-?\d+", out)
+        return int(m.group()) if m else None
+    return out
+
+
+def _mpris_meta(raw):
+    """title, artist, length from Metadata as json, busctl text, or a gdbus dump."""
+    title = artist = ""
+    length = None
+    if isinstance(raw, dict):
+        title = str(_meta_field(raw, "xesam:title") or "")
+        artist = _artist_text(_meta_field(raw, "xesam:artist"))
+        length = _us_seconds(_meta_field(raw, "mpris:length"))
+        return title, artist, length
+    text = raw or ""
+    m = re.search(r'xesam:title["\s:]+(?:<)?"([^"]*)"', text) or re.search(
+        r'"xesam:title"\s+s\s+"((?:\\.|[^"\\])*)"', text)
+    if m:
+        title = m.group(1).encode("utf-8").decode("unicode_escape") if "\\" in m.group(1) else m.group(1)
+    m = re.search(r'xesam:artist["\s:]+(?:<)?\[(.*?)\]', text, re.S) or re.search(
+        r'"xesam:artist"\s+as\s+\d+\s+"((?:\\.|[^"\\])*)"', text)
+    if m:
+        artist = ", ".join(re.findall(r'"((?:\\.|[^"\\])*)"', m.group(0 if m.lastindex is None else 1) if m.lastindex else m.group(0)))
+        if not artist:
+            artist = m.group(1)
+    m = re.search(r'mpris:length["\s:]+(?:<[^0-9]*)?(\d+)', text) or re.search(
+        r'"mpris:length"\s+[tx]\s+(\d+)', text)
+    if m:
+        length = _us_seconds(m.group(1))
+    return title, artist, length
+
+
+def _mpris_players():
+    """Open MPRIS players as snapshot dicts (without interpolated position)."""
+    found = []
+    for name in _mpris_names():
+        status = _mpris_prop(name, "PlaybackStatus") or "Stopped"
+        title, artist, length = _mpris_meta(_mpris_prop(name, "Metadata"))
+        pos = _us_seconds(_mpris_prop(name, "Position"))
+        found.append({"id": name, "status": status, "title": title, "artist": artist,
+                      "length": length, "position": pos, "at": time.monotonic()})
+    return found
+
+
+def _macos_app(app):
+    """One Music or Spotify snapshot, or None if that app isn't running."""
+    if _media_cmd("osascript", "-e", f'application "{app}" is running') != "true":
+        return None
+    # Music duration is seconds; Spotify's is milliseconds. Position is seconds in both.
+    script = f'''
+tell application "{app}"
+  try
+    set s to player state as string
+    set t to name of current track
+    set a to artist of current track
+    set d to duration of current track
+    set p to player position
+    return s & tab & t & tab & a & tab & d & tab & p
+  on error
+    return ""
+  end try
+end tell
+'''
+    out = _media_cmd("osascript", "-e", script, timeout=1)
+    if not out:
+        return None
+    parts = out.split("\t")
+    if len(parts) < 5:
+        return None
+    status = {"playing": "Playing", "paused": "Paused", "stopped": "Stopped"}.get(parts[0].lower(), parts[0])
+    try:
+        length = float(parts[3])
+        if app == "Spotify":
+            length /= 1000
+    except ValueError:
+        length = None
+    try:
+        pos = float(parts[4])
+    except ValueError:
+        pos = None
+    return {"id": app, "status": status, "title": parts[1], "artist": parts[2],
+            "length": length, "position": pos, "at": time.monotonic()}
+
+
+def _macos_players():
+    return [p for p in (_macos_app("Music"), _macos_app("Spotify")) if p]
+
+
+def _pick_player(players, current):
+    """Prefer Playing, then Paused, then Stopped. Keep the current player if it
+    is still open and nothing better is available."""
+    if not players:
+        return None
+    best = min(MPRIS_RANK.get(p["status"], 3) for p in players)
+    if current:
+        cur = next((p for p in players if p["id"] == current), None)
+        if cur and MPRIS_RANK.get(cur["status"], 3) <= best:
+            return cur
+    return next(p for p in players if MPRIS_RANK.get(p["status"], 3) == best)
+
+
+class Media:
+    """The playing track for --media / m: MPRIS on Linux, Music and Spotify on
+    macOS. A thread polls about once a second; tclock draws the latest snapshot.
+    Started when the toggle is on, stopped when it's switched off."""
+
+    def __init__(self):
+        self.snap, self.player, self.thread, self.halt = None, None, None, True
+
+    def start(self):
+        import threading
+        if self.thread is not None and self.thread.is_alive():
+            return
+        self.halt = False
+        self._refresh()
+        self.thread = threading.Thread(target=self._loop, daemon=True)
+        self.thread.start()
+
+    def stop(self):
+        self.halt = True
+        self.thread = None
+        self.snap, self.player = None, None
+
+    def now(self):
+        """The latest snapshot, with position advanced while the track is playing.
+        None when no player is open."""
+        snap = self.snap
+        if not snap:
+            return None
+        pos = snap["position"]
+        if snap["status"] == "Playing" and pos is not None:
+            pos = pos + (time.monotonic() - snap["at"])
+            if snap["length"] is not None:
+                pos = min(pos, snap["length"])
+        return {**snap, "position": pos}
+
+    def _loop(self):
+        while not self.halt:
+            time.sleep(MEDIA_POLL)
+            if not self.halt:
+                self._refresh()
+
+    def _refresh(self):
+        players = _macos_players() if sys.platform == "darwin" else _mpris_players()
+        pick = _pick_player(players, self.player)
+        if pick is None:
+            self.snap, self.player = None, None
+            return
+        self.player, self.snap = pick["id"], pick
+
+
+MEDIA = Media()
 BARS = " ▁▂▃▄▅▆▇█"  # a bar's top, in eighths of a cell
 
 
@@ -2139,7 +2487,7 @@ def fmt_clock(now, h12, secs=True):
 def main(scr, spec, color, h12, anchor, simple=False, prefix=False, style="block", size=1,
          noinput=False, mono=False, secs=True, blink=False, bg=None, only=False, effect="none",
          bgfx="none", align="center", vivid=VIVID, target=None, theme=None, useterm=False, fps=FPS,
-         offset=(0, 0), cava_given="", notice=("", 0)):
+         offset=(0, 0), cava_given="", notice=("", 0), media=False):
     """Run the clock until q. Returns the command copied with y, if any, to be
     printed once the screen is back to normal."""
     scr.bg = bg_rgb(bg) if bg else None
@@ -2154,13 +2502,14 @@ def main(scr, spec, color, h12, anchor, simple=False, prefix=False, style="block
     shown = size  # the size actually drawn, after shrinking to fit
     born = time.monotonic()
     nocount = False  # O hides the countdown (o hides the clock: only)
+    media_on = media  # --media / m: the Playing lines under the clock
     backdrop = Backdrop(bgfx)
     own_color = color  # dvd recolors the clock at every bounce; this is the color to go back to
     copied = None  # y: the command copied; notice: a note (about it) until a time
     # Ctrl-Z / Ctrl-Y: the settings before each change, and the ones undone
     look = lambda: (own_color if bgfx == "dvd" else color, bg, style, size, effect, bgfx, vivid, anchor,
                     align, h12, secs, blink, prefix, only, nocount, inverted, theme, nudge,
-                    tuple(CAVA.settings.items()))
+                    tuple(CAVA.settings.items()), media_on)
     undo, redo, last = [], [], None
     nudge = shown_nudge = offset  # --offset and Shift-arrows: rows and columns from the anchor's place (and as drawn, on screen)
     inverted = None  # after i: ((color, bg) before, (color, bg) after), so a second i restores exactly
@@ -2177,8 +2526,16 @@ def main(scr, spec, color, h12, anchor, simple=False, prefix=False, style="block
         now = datetime.now()
         h, w = scr.size()
         attr = fg_attr(fg_rgb(color, bg))
-        build = lambda sz, pre: frame(now, spec, fixed, h12, simple, pre, style, sz, attr, mono, secs, blink, only,
-                                      nocount)
+        def build(sz, pre):
+            lines = frame(now, spec, fixed, h12, simple, pre, style, sz, attr, mono, secs, blink, only,
+                          nocount)
+            if media_on:  # --media or m; --simple alone leaves this off
+                MEDIA.start()
+                clock_w = max((len(l[0]) for l in lines), default=0)
+                lines = lines + media_block(MEDIA.now(), clock_w, w, attr, time.monotonic())
+            else:
+                MEDIA.stop()
+            return lines
         fits = lambda ls: max(len(l[0]) for l in ls) <= w - 2 and len(ls) <= h
         for k in keys:
             if last is None: last = look()
@@ -2187,7 +2544,7 @@ def main(scr, spec, color, h12, anchor, simple=False, prefix=False, style="block
                 if src:
                     dst.append(look())
                     (color, bg, style, size, effect, new_fx, vivid, anchor, align, h12, secs, blink,
-                     prefix, only, nocount, inverted, theme, nudge, cava) = src.pop()
+                     prefix, only, nocount, inverted, theme, nudge, cava, media_on) = src.pop()
                     CAVA.settings = dict(cava)
                     shown, own_color = size, color
                     if new_fx != bgfx: backdrop = Backdrop(new_fx)
@@ -2212,7 +2569,7 @@ def main(scr, spec, color, h12, anchor, simple=False, prefix=False, style="block
                 copied = command_line(target, h12, secs, blink, own_color if bgfx == "dvd" else color, bg,
                                       effect, bgfx, vivid, style, size, anchor, align, only, nocount,
                                       prefix, simple, mono, theme, useterm, fps, shown_nudge, full=k == "Y",
-                                      cava_given=cava_given)
+                                      cava_given=cava_given, media=media_on)
                 scr.write("\x1b]52;c;" + base64.b64encode(copied.encode()).decode() + "\x07")
                 notice = ("copied: " + copied, time.monotonic() + 3)
             # c / r work through the named colors (from a custom color, c starts at the first)
@@ -2261,6 +2618,7 @@ def main(scr, spec, color, h12, anchor, simple=False, prefix=False, style="block
             if k == "O" and spec and (nocount or not only): nocount = not nocount
             if k == "f": secs = not secs
             if k == "b": blink = not blink
+            if k == "m": media_on = not media_on
             if k in ("s", "S"):  # from sextant (not in the cycle), s and S go on from braille
                 i = CYCLE.index(style) if style in CYCLE else CYCLE.index("braille")
                 style = CYCLE[(i + (1 if k == "s" else -1)) % len(CYCLE)]
@@ -2312,13 +2670,14 @@ def main(scr, spec, color, h12, anchor, simple=False, prefix=False, style="block
         grid = [[(" ", 0)] * w for _ in range(h)]
         if show_help:
             current = settings(style, size, shown, color, bg, effect, h12, secs, blink, anchor,
-                               not only, bool(spec) and not nocount, prefix, bgfx, align, vivid, theme)
+                               not only, bool(spec) and not nocount, prefix, bgfx, align, vivid, theme,
+                               media_on)
             command = command_line(target, h12, secs, blink, own_color if bgfx == "dvd" else color, bg,
                                    effect, bgfx, vivid, style, size, anchor, align, only, nocount,
                                    prefix, simple, mono, theme, useterm, fps, shown_nudge,
-                                   cava_given=cava_given)
+                                   cava_given=cava_given, media=media_on)
             marks = help_marks(inverted is not None, h12, prefix, not only, bool(spec) and not nocount,
-                               secs, blink, effect, anchor)
+                               secs, blink, effect, anchor, media_on)
             view, cells, help_most = help_view(attr, h, w, current, command, marks, help_scroll)
             help_scroll = min(help_scroll, help_most)
             top, left, _, _ = place(grid, view, (1, 1))
@@ -2346,6 +2705,8 @@ def main(scr, spec, color, h12, anchor, simple=False, prefix=False, style="block
         elif hint_on: hint(grid, anchor, attr)
         if bgfx != "cava":
             CAVA.stop()  # no-op unless it was running
+        if not media_on:
+            MEDIA.stop()
         if bgfx not in ("none", "dvd"):
             backdrop.paint(grid, rect, time.monotonic(), fg_rgb(color, bg), scr.bg or (0, 0, 0), vivid, effect)
         scr.draw(grid)
@@ -2619,7 +2980,8 @@ def completion_options():
         (["--valign"], "vertical position", ["top", "middle", "bottom"]),
         (["-A", "--align"], "line up the lines", ALIGNS),
         (["-o", "--countdown-only"], "countdown only", None), (["-T", "--use-t"], "countdown as T-HH:MM:SS", None),
-        (["--simple"], "no labels or hints", None), (["--noinput"], "ignore the keyboard", None),
+        (["--simple"], "no labels or hints", None), (["--media"], "show the playing track", None),
+        (["--noinput"], "ignore the keyboard", None),
         (["--nocava", "--no-cava"], "never run cava", None),
         (["--mono"], "fixed-width hour digits", None),
         (["--cava"], "cava's bars: bars=, gap=, dir=, sens=, smooth=, fx=, color=, peaks=",
@@ -2693,6 +3055,7 @@ def cli():
     fps = FPS  # --fps: the most frames a second
     cava_given = ""  # --cava's settings, as given
     offset = (0, 0)  # --offset X,Y: (rows, columns) from the anchor's place
+    media = False  # --media: Playing lines under the clock
     while args:
         a = args.pop(0)
         given.add({"-r": "color", "-c": "color", "--bg": "bg", "-s": "style", "--style": "style", "-e": "effect",
@@ -2759,6 +3122,7 @@ def cli():
                 sys.exit(f"tclock: --size takes a number from 1 to {MAX_SIZE}")
             size = int(args.pop(0))
         elif a == "--simple": simple = True
+        elif a == "--media": media = True
         elif a == "--noinput": noinput = True
         elif a in ("--nocava", "--no-cava"): Cava.disabled = True
         elif a == "--mono": mono = True
@@ -2848,13 +3212,14 @@ def cli():
                           secs, blink, bg, only, effect, bgfx, align, vivid, target, theme, useterm, fps,
                           offset, cava_given,
                           (NO_CAVA + " (install cava, or --nocava to hide this)", time.monotonic() + 6)
-                          if theme and cava_missing(theme) and bgfx != "cava" else ("", 0))
+                          if theme and cava_missing(theme) and bgfx != "cava" else ("", 0), media)
         if copied:  # y: also in the scrollback, for terminals without clipboard access
             print(copied)
     except KeyboardInterrupt:  # Ctrl-C: the only way out with --noinput
         pass
     finally:
         CAVA.stop()
+        MEDIA.stop()
 
 
 if __name__ == "__main__":

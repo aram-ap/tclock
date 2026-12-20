@@ -161,7 +161,7 @@ have, new themes and styles included.
 
 ```
 tclock [-12|-24] [-f FORMAT] [-b] [-c COLOR|-r] [--bg COLOR] [-e EFFECT] [-B EFFECT] [-V N]
-       [-s STYLE] [-z SIZE] [-a ANCHOR] [--halign H] [--valign V] [-A ALIGN] [-o] [--simple] [--noinput] [--mono] [-T] [TARGET]
+       [-s STYLE] [-z SIZE] [-a ANCHOR] [--halign H] [--valign V] [-A ALIGN] [-o] [--simple] [--media] [--noinput] [--mono] [-T] [TARGET]
 tclock --print | --watch [-12|-24] [-f FORMAT] [-o] [--simple] [-T]
                          [-s STYLE [-z SIZE] [-c COLOR|-r] [--bg COLOR] [-e EFFECT] [-A ALIGN]] [TARGET]
 tclock -l | --styles | -h | -v
@@ -200,6 +200,7 @@ tclock -l | --styles | -h | -v
 | `--valign V` | vertical screen position on its own: `top`, `middle` or `bottom`. Overrides only that half of `-a`, so `-a br --valign top` is top-right |
 | `-A ALIGN`, `--align ALIGN` | how the lines line up within the display: `left`, `center` (the default) or `right`. The clock, the labels and the countdown then share a left or right edge. Works with `--print -s` too |
 | `--simple` | no extras: just the clock, plus the countdown if you give a target. No `until` label, `? help` reminder or "time's up!" |
+| `--media` | show the playing track under the clock: a play or pause icon, then `Title · Artist`, and elapsed / total time. On a wide terminal the time sits on the same line. Title and artist stay in a fixed-width window and slide in place when they are too long. A paused player keeps its last track; the lines hide only when no player is open. `m` toggles this while tclock runs. On Linux it reads MPRIS players (Spotify, browsers, VLC and similar); on macOS, Music and Spotify. `--print` and `--watch` ignore it |
 | `--nocava` | never run cava, even when it's installed: the `cava-` themes use a gradient background instead, `B` and Ctrl-R skip the cava background, and `-B cava` is an error (`--no-cava` works too) |
 | `--noinput` | ignore the keyboard: no keys work and there's no `?` help or reminder. Quit with Ctrl-C. Handy for a clock in a status pane or on a shared screen |
 | `--mono`   | give hour digits a fixed width (the old behavior). By default they're trimmed to their ink, so a leading `1` doesn't leave a blank gap that pushes the clock off its anchor |
@@ -213,7 +214,7 @@ tclock -l | --styles | -h | -v
 | `-h`       | show help                                       |
 | `-v`       | show version                                    |
 
-Keys while running: `?` shows all the keys, with the current choice of each toggle in bold and underlined (`12h` / **24h**), a bar with the current settings and the `tclock` command that starts it just this way (a "? help" reminder shows for the first 5 seconds; in a small terminal the help wraps its long lines, puts the keys in two columns when the terminal is wide enough, and otherwise scrolls with the arrow keys, `j` / `k`, PgUp / PgDn and Home / End, saying how much more there is), `q` (or Esc, or Ctrl-D) quits, `c` cycles colors, `r` picks a random color, Ctrl-Z undoes the last change to the settings and Ctrl-Y redoes it (any change, as far back as 200; handy after a Ctrl-R you liked: Ctrl-R again, then Ctrl-Z to get it back). Because Ctrl-Z is the undo key, it doesn't suspend tclock, except with `--noinput`. Ctrl-R randomizes the look (style, colors, effects and vividness, always with readable digits; the size, position, alignment, format, 12h/24h, `T-` and what's shown stay), `C` steps through background colors (starting with none) and `R` picks a random one, `i` inverts the colors (swaps the digit and background colors; pressed again, it puts them back), `t` toggles 12h/24h, `T` toggles the `T-` before the countdown, `o` and `O` show or hide the clock and the countdown (one of them always stays), `f` toggles `hh:mm:ss`/`hh:mm`, `b` toggles the blinking seconds colon, `s` and `S` step to the next and previous digit style, `e` cycles the color effects, `B` cycles the background effects, `h` and `H` switch to the next and previous theme (its name shows at the bottom for a moment), `{` and `}` make the effects less or more vivid, `+` and `-` make the digits bigger or smaller (`=` and `_` work too), `1`-`9` move the display (laid out like a numpad), the arrow keys move it one step at a time, and Shift with an arrow key nudges it one row or column. Scrolling the mouse wheel does nothing (most terminals would otherwise send it as arrow keys and move the clock); select text with Shift-drag.
+Keys while running: `?` shows all the keys, with the current choice of each toggle in bold and underlined (`12h` / **24h**), a bar with the current settings and the `tclock` command that starts it just this way (a "? help" reminder shows for the first 5 seconds; in a small terminal the help wraps its long lines, puts the keys in two columns when the terminal is wide enough, and otherwise scrolls with the arrow keys, `j` / `k`, PgUp / PgDn and Home / End, saying how much more there is), `q` (or Esc, or Ctrl-D) quits, `c` cycles colors, `r` picks a random color, Ctrl-Z undoes the last change to the settings and Ctrl-Y redoes it (any change, as far back as 200; handy after a Ctrl-R you liked: Ctrl-R again, then Ctrl-Z to get it back). Because Ctrl-Z is the undo key, it doesn't suspend tclock, except with `--noinput`. Ctrl-R randomizes the look (style, colors, effects and vividness, always with readable digits; the size, position, alignment, format, 12h/24h, `T-` and what's shown stay), `C` steps through background colors (starting with none) and `R` picks a random one, `i` inverts the colors (swaps the digit and background colors; pressed again, it puts them back), `t` toggles 12h/24h, `T` toggles the `T-` before the countdown, `o` and `O` show or hide the clock and the countdown (one of them always stays), `f` toggles `hh:mm:ss`/`hh:mm`, `b` toggles the blinking seconds colon, `m` shows or hides the playing track (`--media`), `s` and `S` step to the next and previous digit style, `e` cycles the color effects, `B` cycles the background effects, `h` and `H` switch to the next and previous theme (its name shows at the bottom for a moment), `{` and `}` make the effects less or more vivid, `+` and `-` make the digits bigger or smaller (`=` and `_` work too), `1`-`9` move the display (laid out like a numpad), the arrow keys move it one step at a time, and Shift with an arrow key nudges it one row or column. Scrolling the mouse wheel does nothing (most terminals would otherwise send it as arrow keys and move the clock); select text with Shift-drag.
 
 To keep a look you've set up with the keys, press `y`: it copies the command for what's on screen (for example `tclock -12 -c pink -B flow -s hash -z 2 -a tr +2h`) to the clipboard, and prints it again when you quit, in case your terminal doesn't allow clipboard access. Only the options that differ from the defaults are included, plus every setting you gave with `--cava` (so they keep applying when you switch themes). `Y` copies it with every setting spelled out instead: a theme's colors, style, effects and cava settings in place of `--theme` (for example `tclock -c '#ff7edb' --bg '#1a1426' -B cava -s double --cava 'fx=gradient,color=#ff7edb+#36f9f6,peaks=on'`), handy as a starting point for your own look.
 
@@ -239,6 +240,7 @@ tclock -r --simple -01:30:00  # random color, 1h30m timer
 tclock -s text -e rainbow   # the time as plain characters, in moving colors
 tclock -B fire -s blocks    # shaded digits over flames
 tclock -B dvd               # bounces around the screen like an old DVD player
+tclock --media              # the clock, plus the playing track underneath
 tclock --print -o 17:00     # one line for a script: 08:29:12 until 17:00:00
 tclock --watch -f hh:mm     # a line every minute, for a status bar
 tclock --print -s blocks    # the time in big digits, printed once into the scrollback
@@ -281,6 +283,16 @@ the "? help" reminder shows in the top-left corner instead of the bottom-left.
 - If the chosen size doesn't fit the terminal, tclock draws the largest size
   that does, and goes back up when the window grows. `+` and `-` step from the
   size on screen.
+- `--media` (or `m`) adds a play or pause icon and `Title · Artist` under the
+  clock, with the track's elapsed and total time. On a wide terminal the time
+  sits on the same line; on a narrow one it goes underneath. The title is
+  drawn in the digit color; the icon, artist and time are dimmer. Title and
+  artist share a window of at least 32 columns, or as wide as the clock if
+  that is wider, and never wider than the terminal. If they fit, they stay
+  still; if not, they hold at the start, then slide left and wrap. Paused or
+  stopped players keep showing the last track. The lines go away only when no
+  player is open. `--simple` still hides them unless `--media` was given, or
+  `m` turns them on.
 
 ## Styles
 
